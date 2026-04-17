@@ -1,0 +1,441 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: user email (lowercase)
+    // Fields:
+    //   - email: string (required)
+    //   - role: string (required, enum: 'admin', 'dapur', 'distribusi', 'gudang', 'pic_sekolah', 'pic_kader', 'asisten_lapangan', 'ahli_gizi', 'kepala_sppg', 'mitra_sppg', 'pic_divisi')
+    //   - divisi: string (optional, for pic_divisi)
+    //   - name: string (optional)
+    //
+    // Collection: distributions
+    // Document ID: auto-generated
+    // Fields:
+    //   - sekolah: string (required, max 100 chars)
+    //   - porsiKecil: number (required, >= 0)
+    //   - porsiBesar: number (required, >= 0)
+    //   - status: string (required, enum)
+    //   - createdAt: timestamp (required)
+    //   - updatedAt: timestamp (required)
+    //   - authorUid: string (required)
+    //
+    // Collection: pic_relawan
+    // Document ID: PR-XXXX
+    //
+    // Collection: relawan_sppg
+    // Document ID: RL-XXXX
+    // Fields:
+    //   - nama_relawan: string
+    //   - divisi: string
+    //   - no_hp: string
+    //   - status: string (aktif/nonaktif)
+    //   - jenis_kelamin: string (L/P)
+    //   - jabatan: string (Relawan/PIC)
+    //
+    // Collection: divisi
+    // Document ID: DV-XXXX
+    //
+    // Collection: absensi_masuk
+    // Document ID: ABS-XXXX
+    //
+    // Collection: absensi_sholat
+    // Document ID: SH-XXXX
+    //
+    // Collection: sop
+    // Document ID: SOP-XXXX
+    //
+    // Collection: evaluasi_kinerja
+    // Document ID: EV-XXXX
+    //
+    // Collection: penjualan_minyak
+    // Document ID: auto-generated
+    // Fields:
+    //   - tanggal: string (YYYY-MM-DD)
+    //   - jumlah_liter: number
+    //   - harga_per_liter: number
+    //   - total_penjualan: number
+    //   - pengeluaran: number
+    //   - hasil_bersih: number
+    //   - pembeli: string
+    //   - petugas_uid: string
+    //   - created_at: timestamp
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return (isAuthenticated() && 'email' in request.auth.token)
+        ? (exists(/databases/$(database)/documents/users/$(request.auth.token.email.lower()))
+            ? get(/databases/$(database)/documents/users/$(request.auth.token.email.lower())).data
+            : null)
+        : null;
+    }
+
+    function getUserRole() {
+      let data = getUserData();
+      return data != null ? data.role : null;
+    }
+
+    function getUserDivisi() {
+      let data = getUserData();
+      return data != null ? data.divisi : null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (('email' in request.auth.token && 
+          request.auth.token.email.lower() == "mepeaninalsav@gmail.com" && 
+          request.auth.token.email_verified == true) ||
+         getUserRole() == 'admin');
+    }
+
+    function isDapur() {
+      return isAuthenticated() && getUserRole() == 'dapur';
+    }
+
+    function isDistribusi() {
+      return isAuthenticated() && (getUserRole() == 'distribusi_1' || getUserRole() == 'distribusi_2');
+    }
+
+    function isGudang() {
+      return isAuthenticated() && getUserRole() == 'gudang';
+    }
+
+    function isAsistenLapangan() {
+      return isAuthenticated() && getUserRole() == 'asisten_lapangan';
+    }
+
+    function isAhliGizi() {
+      return isAuthenticated() && getUserRole() == 'ahli_gizi';
+    }
+
+    function isPICDivisi() {
+      let role = getUserRole();
+      return isAuthenticated() && (role == 'pic_divisi' || role == 'dapur' || role == 'distribusi_1' || role == 'distribusi_2' || role == 'gudang' || role == 'asisten_lapangan' || role == 'ahli_gizi');
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidString(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidNumber(field, minVal) {
+      return request.resource.data[field] is number &&
+             request.resource.data[field] >= minVal;
+    }
+
+    function isValidISODate(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser() {
+      let requiredFields = ['email', 'role'];
+      let allowedFields = ['email', 'role', 'name', 'divisi'];
+      let validRoles = ['admin', 'dapur', 'distribusi_1', 'distribusi_2', 'gudang', 'pic_sekolah', 'pic_kader', 'asisten_lapangan', 'ahli_gizi', 'kepala_sppg', 'mitra_sppg', 'pic_divisi', 'akuntansi', 'pic3b', 'kitchen_staff', 'distribution_team'];
+      
+      return hasRequiredFields(requiredFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             request.resource.data.email is string &&
+             request.resource.data.role in validRoles;
+    }
+
+    function isValidRelawanSPPG() {
+      let requiredFields = ['id', 'nama_relawan', 'divisi', 'no_hp', 'status', 'jenis_kelamin', 'jabatan', 'created_at', 'updated_at'];
+      return hasRequiredFields(requiredFields) &&
+             request.resource.data.nama_relawan is string &&
+             request.resource.data.divisi is string &&
+             request.resource.data.status in ['aktif', 'nonaktif'] &&
+             request.resource.data.jenis_kelamin in ['L', 'P'] &&
+             request.resource.data.jabatan in ['Relawan', 'PIC'] &&
+             request.resource.data.updated_at == request.time;
+    }
+
+    function isValidAbsensiMasuk() {
+      let requiredFields = ['id', 'tanggal', 'id_relawan', 'nama_relawan', 'jam_masuk', 'status', 'created_at'];
+      let allowedFields = ['id', 'tanggal', 'id_relawan', 'nama_relawan', 'divisi', 'nama_pic_input', 'jam_masuk', 'status', 'created_at', 'keterlambatan_menit', 'keterangan', 'pelanggaran_sop'];
+      return hasRequiredFields(requiredFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             request.resource.data.status in ['hadir', 'terlambat', 'alpha', 'izin'] &&
+             request.resource.data.created_at == request.time;
+    }
+
+    function isValidAbsensiSholat() {
+      let requiredFields = ['id', 'tanggal', 'id_relawan', 'nama_relawan', 'status_sholat', 'waktu_input', 'created_at'];
+      let allowedFields = ['id', 'tanggal', 'id_relawan', 'nama_relawan', 'divisi', 'jenis_kelamin', 'status_sholat', 'waktu_input', 'nama_pic_input', 'created_at', 'keterangan', 'waktu_sholat'];
+      return hasRequiredFields(requiredFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             request.resource.data.status_sholat in ['Sholat Berjamaah', 'Sholat Sendiri', 'Tidak Sholat', 'Berhalangan'] &&
+             (!('waktu_sholat' in request.resource.data) || request.resource.data.waktu_sholat in ['Subuh', 'Dhuhur', 'Ashar', 'Maghrib', 'Isya']) &&
+             request.resource.data.created_at == request.time;
+    }
+
+    function isValidInventoryItem() {
+      let requiredFields = ['nama_barang', 'kategori', 'satuan', 'stok_sekarang', 'min_stok'];
+      let allowedFields = ['nama_barang', 'deskripsi', 'kategori', 'satuan', 'stok_sekarang', 'min_stok', 'harga_satuan_terakhir', 'created_at', 'updated_at'];
+      return hasRequiredFields(requiredFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             request.resource.data.nama_barang is string &&
+             (!('deskripsi' in request.resource.data) || request.resource.data.deskripsi == null || request.resource.data.deskripsi is string) &&
+             request.resource.data.kategori in ['Basah', 'Kering'] &&
+             request.resource.data.satuan is string &&
+             request.resource.data.stok_sekarang is number &&
+             request.resource.data.min_stok is number;
+    }
+
+    function isValidInventoryIn() {
+      let requiredFields = ['tanggal_masuk', 'id_barang', 'nama_barang', 'nama_supplier', 'jumlah', 'kondisi', 'petugas'];
+      return hasRequiredFields(requiredFields) &&
+             request.resource.data.jumlah is number &&
+             request.resource.data.jumlah > 0 &&
+             request.resource.data.kondisi in ['baik', 'rusak'] &&
+             isValidISODate(request.resource.data.tanggal_masuk) &&
+             (!('expired_date' in request.resource.data) || request.resource.data.expired_date == null || isValidISODate(request.resource.data.expired_date)) &&
+             (!('kontak_supplier' in request.resource.data) || request.resource.data.kontak_supplier == null || request.resource.data.kontak_supplier is string) &&
+             (!('catatan_kondisi' in request.resource.data) || request.resource.data.catatan_kondisi == null || request.resource.data.catatan_kondisi is string);
+    }
+
+    function isValidInventoryOut() {
+      let requiredFields = ['tanggal_keluar', 'id_barang', 'nama_barang', 'jumlah', 'kebutuhan_menu', 'pic_dapur', 'petugas_gudang'];
+      return hasRequiredFields(requiredFields) &&
+             request.resource.data.jumlah is number &&
+             request.resource.data.jumlah > 0;
+    }
+
+    function isValidInventoryOpname() {
+      let requiredFields = ['tanggal', 'tipe', 'id_barang', 'nama_barang', 'stok_sistem', 'stok_fisik', 'selisih', 'status', 'petugas'];
+      return hasRequiredFields(requiredFields) &&
+             request.resource.data.tipe in ['Harian', 'Mingguan', 'Bulanan'] &&
+             request.resource.data.stok_fisik is number;
+    }
+
+    function isValidSOP() {
+      let requiredFields = ['divisi', 'judul', 'poin_penilaian', 'created_at'];
+      return hasRequiredFields(requiredFields) &&
+             request.resource.data.divisi is string &&
+             request.resource.data.judul is string &&
+             request.resource.data.poin_penilaian is list;
+    }
+
+    function isValidEvaluasiKinerja() {
+      let requiredFields = ['id_relawan', 'periode', 'skor_total', 'penilai_uid', 'created_at'];
+      return hasRequiredFields(requiredFields) &&
+             request.resource.data.id_relawan is string &&
+             request.resource.data.periode is string &&
+             request.resource.data.skor_total is number &&
+             request.resource.data.penilai_uid == request.auth.uid;
+    }
+
+    function isValidPenjualanMinyak() {
+      let requiredFields = ['tanggal', 'jumlah_liter', 'harga_per_liter', 'total_penjualan', 'pengeluaran', 'hasil_bersih', 'petugas_uid', 'created_at'];
+      return hasRequiredFields(requiredFields) &&
+             isValidISODate(request.resource.data.tanggal) &&
+             request.resource.data.jumlah_liter is number &&
+             request.resource.data.harga_per_liter is number &&
+             request.resource.data.total_penjualan == request.resource.data.jumlah_liter * request.resource.data.harga_per_liter &&
+             request.resource.data.pengeluaran is number &&
+             request.resource.data.hasil_bersih == request.resource.data.total_penjualan - request.resource.data.pengeluaran &&
+             request.resource.data.petugas_uid == request.auth.uid;
+    }
+
+    function isValidAsistenLapangan() {
+      let requiredFields = ['nama_lokasi', 'tipe', 'porsi_kecil', 'porsi_besar', 'total_kecil', 'total_besar', 'status', 'created_at'];
+      let allowedFields = ['nama_lokasi', 'tipe', 'porsi_kecil', 'porsi_besar', 'tendik_kecil', 'tendik_besar', 'bumil', 'busui', 'balita', 'kader', 'total_kecil', 'total_besar', 'status', 'created_at', 'updated_at'];
+      return hasRequiredFields(requiredFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             request.resource.data.tipe in ['sekolah', 'kader'] &&
+             request.resource.data.status in ['pending', 'diproses', 'selesai'];
+    }
+
+    function isValidDataAlergi() {
+      let requiredFields = ['nama_lokasi', 'nama_penerima', 'jenis_alergi', 'jumlah', 'jenis_porsi', 'created_at'];
+      let allowedFields = ['nama_lokasi', 'nama_penerima', 'jenis_alergi', 'jumlah', 'jenis_porsi', 'catatan', 'created_at'];
+      return hasRequiredFields(requiredFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             request.resource.data.jenis_porsi in ['kecil', 'besar'] &&
+             request.resource.data.jumlah > 0;
+    }
+
+    function isValidPemorsian() {
+      let requiredFields = ['lokasi_id', 'status', 'checklist'];
+      let allowedFields = ['lokasi_id', 'status', 'checklist', 'waktu_selesai'];
+      return hasRequiredFields(requiredFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             request.resource.data.status in ['belum', 'sedang', 'selesai'] &&
+             request.resource.data.checklist is bool;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    // ===============================================================
+    // Inventory Rules
+    // ===============================================================
+
+    match /inventory_items/{itemId} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || getUserRole() == 'gudang') && isValidInventoryItem();
+    }
+
+    match /inventory_in/{inId} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || getUserRole() == 'gudang') && isValidInventoryIn();
+    }
+
+    match /inventory_out/{outId} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || getUserRole() == 'gudang' || getUserRole() == 'dapur') && isValidInventoryOut();
+    }
+
+    match /inventory_opname/{opnameId} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || getUserRole() == 'gudang') && isValidInventoryOpname();
+    }
+
+    match /roles/{roleId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /users/{email} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidUser() && (isAdmin() || (request.auth.token.email.lower() == email.lower() && request.auth.token.email.lower() == "mepeaninalsav@gmail.com" && request.auth.token.email_verified == true));
+      allow update: if isAuthenticated() && isValidUser() && isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /distributions/{distributionId} {
+      allow read: if isAuthenticated();
+      allow create: if (isAdmin() || isDapur() || isAsistenLapangan()) && hasRequiredFields(['sekolah', 'status']);
+      allow update: if (isAdmin() || isDapur() || isDistribusi() || isGudang() || isAsistenLapangan());
+      allow delete: if isAdmin();
+    }
+
+    match /menus/{menuId} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isAsistenLapangan() || isAhliGizi());
+    }
+
+    match /menuTemplates/{templateId} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isAsistenLapangan() || isAhliGizi());
+    }
+
+    match /feedbacks/{feedbackId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow delete: if isAdmin();
+    }
+
+    match /payrollRates/{rateId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /pic_relawan/{id} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isAsistenLapangan());
+    }
+
+    match /relawan_sppg/{id} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isAsistenLapangan()) && isValidRelawanSPPG();
+    }
+
+    match /pic_sekolah_data/{id} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isAsistenLapangan());
+    }
+
+    match /pic_3b_data/{id} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isAsistenLapangan());
+    }
+
+    match /divisi/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /absensi_masuk/{id} {
+      allow read: if isAuthenticated();
+      allow create: if (isAdmin() || (isPICDivisi() && (getUserDivisi() == null || request.resource.data.divisi == getUserDivisi()))) && isValidAbsensiMasuk();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /absensi_sholat/{id} {
+      allow read: if isAuthenticated();
+      allow create: if (isAdmin() || (isPICDivisi() && (getUserDivisi() == null || request.resource.data.divisi == getUserDivisi()))) && isValidAbsensiSholat();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /sekolah/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /sop/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /evaluasi_kinerja/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() || isAsistenLapangan();
+    }
+
+    match /penjualan_minyak/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() || isDapur() || getUserRole() == 'akuntansi';
+    }
+
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /asisten_lapangan/{id} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isAsistenLapangan()) && isValidAsistenLapangan();
+    }
+
+    match /data_alergi/{id} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isAhliGizi()) && isValidDataAlergi();
+    }
+
+    match /pemorsian/{id} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || isDapur()) && isValidPemorsian();
+    }
+  }
+}

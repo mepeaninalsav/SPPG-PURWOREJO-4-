@@ -1,0 +1,206 @@
+3461-          </div>
+3462-        ) : (
+3463-          <>
+3464-            {/* TAB: ANALYTICS */}
+3465-            {activeTab === 'analytics' && hasPermission('view_analytics') && (
+3466-              <div className="space-y-6">
+3467-                <h2 className="text-2xl font-bold text-gray-800">Dashboard Ringkasan Harian</h2>
+3468-                
+3469-                {/* DAFTAR KEHADIRAN RELAWAN */}
+3470-                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
+3471-                  <h2 className="text-xl font-bold text-gray-800 mb-6">Daftar Kehadiran Relawan</h2>
+3472-                  <div className="overflow-x-auto">
+3473-                    <table className="w-full text-left border-collapse">
+3474-                      <thead>
+3475-                        <tr className="bg-gray-50 text-gray-700 text-sm">
+3476-                          <th className="p-3 border-b font-semibold">Nama Relawan</th>
+3477-                          <th className="p-3 border-b font-semibold">Divisi</th>
+3478-                          <th className="p-3 border-b font-semibold text-center">Status Masuk</th>
+3479-                          <th className="p-3 border-b font-semibold text-center">Subuh</th>
+3480-                          <th className="p-3 border-b font-semibold text-center">Dhuhur</th>
+3481-                          <th className="p-3 border-b font-semibold text-center">Ashar</th>
+3482-                          <th className="p-3 border-b font-semibold text-center">Maghrib</th>
+3483-                          <th className="p-3 border-b font-semibold text-center">Isya</th>
+3484-                          <th className="p-3 border-b font-semibold">Keterangan</th>
+3485-                        </tr>
+3486-                      </thead>
+3487-                      <tbody>
+3488-                        {relawanSPPGList
+3489-                          .filter(r => r.status === 'aktif' && (!selectedDivisiRekap || r.divisi === selectedDivisiRekap))
+3490-                          .sort((a, b) => a.nama_relawan.localeCompare(b.nama_relawan))
+3491-                          .map(relawan => {
+3492-                            const absMasuk = absensiMasukList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate);
+3493-                            const sholatSubuh = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Subuh');
+3494-                            const sholatDhuhur = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Dhuhur');
+3495-                            const sholatAshar = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Ashar');
+3496-                            const sholatMaghrib = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Maghrib');
+3497-                            const sholatIsya = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Isya');
+3498-                            
+3499-                            const renderSholatCell = (absSholat: any) => (
+3500-                              <td className="p-3 border-b text-center">
+3501-                                {absSholat ? (
+3502-                                  <div className="flex flex-col items-center gap-1">
+3503-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+3504-                                      (absSholat.status_sholat === 'Sholat Berjamaah' || absSholat.status_sholat === 'Sholat Sendiri' || (absSholat.status_sholat as string) === 'Sholat') ? 'bg-green-100 text-green-700' :
+3505-                                      absSholat.status_sholat === 'Tidak Sholat' ? 'bg-red-100 text-red-700' :
+3506-                                      'bg-blue-100 text-blue-700'
+3507-                                    }`}>
+3508-                                      {absSholat.status_sholat.toUpperCase()}
+3509-                                    </span>
+3510-                                    <span className="text-[9px] text-gray-500 font-mono">
+3511-                                      {absSholat.waktu_input?.toDate ? absSholat.waktu_input.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
+3512-                                    </span>
+3513-                                  </div>
+3514-                                ) : (
+3515-                                  <span className="text-gray-400 italic text-[10px]">-</span>
+3516-                                )}
+3517-                              </td>
+3518-                            );
+3519-
+3520-                            return (
+3521-                              <tr key={relawan.id} className="text-sm hover:bg-gray-50">
+3522-                                <td className="p-3 border-b font-bold text-gray-800">{relawan.nama_relawan}</td>
+3523-                                <td className="p-3 border-b text-gray-600">{relawan.divisi}</td>
+3524-                                <td className="p-3 border-b text-center">
+3525-                                  {absMasuk ? (
+3526-                                    <div className="flex flex-col items-center gap-1">
+3527-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+3528-                                        absMasuk.status === 'hadir' ? 'bg-green-100 text-green-700' :
+3529-                                        absMasuk.status === 'terlambat' ? 'bg-yellow-100 text-yellow-700' :
+3530-                                        absMasuk.status === 'izin' ? 'bg-blue-100 text-blue-700' :
+3531-                                        'bg-red-100 text-red-700'
+3532-                                      }`}>
+3533-                                        {absMasuk.status.toUpperCase()}
+3534-                                        {absMasuk.keterlambatan_menit > 0 && ` (${absMasuk.keterlambatan_menit}m)`}
+3535-                                      </span>
+3536-                                      <span className="text-[9px] text-gray-500 font-mono">
+3537-                                        {absMasuk.jam_masuk?.toDate ? absMasuk.jam_masuk.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
+3538-                                      </span>
+3539-                                    </div>
+3540-                                  ) : (
+3541-                                    <span className="text-gray-400 italic text-[10px]">Tanpa Keterangan</span>
+3542-                                  )}
+3543-                                </td>
+3544-                                {renderSholatCell(sholatSubuh)}
+3545-                                {renderSholatCell(sholatDhuhur)}
+3546-                                {renderSholatCell(sholatAshar)}
+3547-                                {renderSholatCell(sholatMaghrib)}
+3548-                                {renderSholatCell(sholatIsya)}
+3549-                                <td className="p-3 border-b text-xs text-gray-500 italic">
+3550-                                  {absMasuk?.keterangan || sholatDhuhur?.keterangan || '-'}
+3551-                                </td>
+3552-                              </tr>
+3553-                            );
+3554-                          })}
+3555-                      </tbody>
+3556-                    </table>
+3557-                  </div>
+3558-                </div>
+3559-
+3560-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b pb-4 gap-4">
+3561:                    <h2 className="text-xl font-bold text-gray-800">Monitoring Distribusi & Menu Hari Ini</h2>
+--
+4208-                              {hasPermission('delete_distribution') && (
+4209-                                <button
+4210-                                  onClick={() => handleDeleteDistribution(item.id, item.sekolah)}
+4211-                                  className="p-1.5 text-red-500 hover:bg-red-50 rounded-md transition-colors"
+4212-                                  title="Hapus Data (Tindakan ini permanen)"
+4213-                                >
+4214-                                  <Trash2 className="w-4 h-4" />
+4215-                                </button>
+4216-                              )}
+4217-                              {item.updatedAt?.toDate && (new Date().getTime() - item.updatedAt.toDate().getTime()) / (1000 * 60) > 180 && (
+4218-                                <div className="flex items-center gap-2">
+4219-                                  <span className="bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full animate-bounce">
+4220-                                    TERLAMBAT
+4221-                                  </span>
+4222-                                  <button
+4223-                                    onClick={() => {
+4224-                                      notifyUser('Pengingat Manual! 🔔', `Segera ambil food tray dari ${item.sekolah}. Sudah terlambat!`);
+4225-                                      toast.info(`Pengingat untuk ${item.sekolah} telah dikirim.`);
+4226-                                    }}
+4227-                                    className="p-1.5 bg-red-100 text-red-600 hover:bg-red-200 rounded-md transition-colors"
+4228-                                    title="Kirim Pengingat Manual"
+4229-                                  >
+4230-                                    <Bell className="w-4 h-4" />
+4231-                                  </button>
+4232-                                </div>
+4233-                              )}
+4234-                              <span className="bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-full">
+4235-                                Terkirim
+4236-                              </span>
+4237-                            </div>
+4238-                          </div>
+4239-                          <p className="text-gray-700 mb-2 text-sm">
+4240-                            Data Awal Terkirim: <span className="font-semibold">{item.porsiKecil} Kecil</span> | <span className="font-semibold">{item.porsiBesar} Besar</span>
+4241-                          </p>
+4242-                          {item.estimasiKembali && (
+4243-                            <p className="text-blue-700 mb-4 text-sm font-medium flex items-center gap-1">
+4244-                              <RotateCcw className="w-3.5 h-3.5" /> Estimasi Kembali: {item.estimasiKembali}
+4245-                            </p>
+4246-                          )}
+4247-                          
+4248-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4" onClick={(e) => e.stopPropagation()}>
+4249-                            <div>
+4250-                              <label className="block text-sm font-medium text-gray-700 mb-1">Tray Kecil Kembali:</label>
+4251-                              <input
+4252-                                type="number"
+4253-                                min="0"
+4254-                                max="10000"
+4255-                                value={returInputs[item.id]?.kecil || ''}
+4256-                                onChange={(e) => setReturInputs(prev => ({ ...prev, [item.id]: { ...prev[item.id], kecil: e.target.value.replace(/[^0-9]/g, '') } }))}
+4257-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+4258-                                placeholder="Jumlah..."
+4259-                              />
+4260-                            </div>
+4261-                            <div>
+4262-                              <label className="block text-sm font-medium text-gray-700 mb-1">Tray Besar Kembali:</label>
+4263-                              <input
+4264-                                type="number"
+4265-                                min="0"
+4266-                                max="10000"
+4267-                                value={returInputs[item.id]?.besar || ''}
+4268-                                onChange={(e) => setReturInputs(prev => ({ ...prev, [item.id]: { ...prev[item.id], besar: e.target.value.replace(/[^0-9]/g, '') } }))}
+4269-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+4270-                                placeholder="Jumlah..."
+4271-                              />
+4272-                            </div>
+4273-                          </div>
+4274-                          
+4275-                          <div className="flex items-center gap-4" onClick={(e) => e.stopPropagation()}>
+4276-                            <button
+4277-                              onClick={() => handleProsesRetur(item)}
+4278-                              disabled={returStatus[item.id] === 'loading'}
+4279-                              className="w-full sm:w-auto bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-bold py-2 px-4 rounded-lg transition-colors flex justify-center items-center gap-2"
+4280-                            >
+4281-                              {returStatus[item.id] === 'loading' ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+4282-                              {returStatus[item.id] === 'loading' ? 'Memproses...' : 'Hitung & Integrasikan Data'}
+4283-                            </button>
+4284-                            {returStatus[item.id] === 'success' && (
+4285-                              <span className="text-green-600 font-medium flex items-center gap-1 text-sm animate-in fade-in slide-in-from-left-2">
+4286-                                <CheckCircle2 className="w-4 h-4" /> Berhasil!
+4287-                              </span>
+4288-                            )}
+4289-                            {returStatus[item.id] === 'error' && (
+4290-                              <span className="text-red-600 font-medium flex items-center gap-1 text-sm animate-in fade-in slide-in-from-left-2">
+4291-                                <XCircle className="w-4 h-4" /> Gagal!
+4292-                              </span>
+4293-                            )}
+4294-                          </div>
+4295-                        </div>
+4296-                      ))}
+4297-                    </div>
+4298-                  )}
+4299-                </div>
+4300-
+4301-                {/* Laporan Akhir */}
+4302-              </div>
+4303-            )}
+4304-
+4305-            {/* TAB 5: MONITORING */}
+4306-            {activeTab === 'monitoring' && (
+4307-              <div className="space-y-6">
+4308:                {/* Monitoring Distribusi & Menu Hari Ini */}
+4309-                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
+4310-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b pb-4 gap-4">
+4311:                    <h2 className="text-xl font-bold text-gray-800">Monitoring Distribusi & Menu Hari Ini</h2>

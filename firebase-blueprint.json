@@ -1,0 +1,459 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the application with a specific role.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "User's email address" },
+        "role": { "type": "string", "enum": ["admin", "dapur", "distribusi", "gudang", "pic_sekolah", "pic_3b", "asisten_lapangan", "ahli_gizi", "kepala_sppg", "mitra_sppg", "pic_divisi"], "description": "User's role in the system" },
+        "divisi": { "type": "string", "description": "Division assigned to the PIC" },
+        "name": { "type": "string", "description": "User's full name" }
+      },
+      "required": ["email", "role"]
+    },
+    "Menu": {
+      "title": "Menu",
+      "description": "Daily menu information for regular and allergy portions.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "description": "Date of the menu (YYYY-MM-DD)" },
+        "regularMenu": { "type": "string", "description": "Menu for regular beneficiaries" },
+        "allergyMenu": { "type": "string", "description": "Menu for allergy beneficiaries" },
+        "allergyNotes": { "type": "string", "description": "Special instructions or notes for allergy menu" },
+        "regularMenuPhotos": { "type": "array", "items": { "type": "string" }, "description": "Photos of the regular menu" },
+        "allergyMenuPhotos": { "type": "array", "items": { "type": "string" }, "description": "Photos of the allergy menu" },
+        "createdAt": { "type": "timestamp", "description": "Creation time" },
+        "updatedAt": { "type": "timestamp", "description": "Last update time" },
+        "regularAuthorUid": { "type": "string", "description": "UID of the field assistant who set the regular menu" },
+        "allergyAuthorUid": { "type": "string", "description": "UID of the nutritionist who set the allergy menu" }
+      },
+      "required": ["date", "updatedAt"]
+    },
+    "MenuTemplate": {
+      "title": "Menu Template",
+      "description": "Templates for daily menus.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name of the template" },
+        "content": { "type": "string", "description": "Content of the menu" },
+        "type": { "type": "string", "enum": ["regular", "allergy"], "description": "Type of menu template" },
+        "createdAt": { "type": "timestamp", "description": "Creation time" },
+        "updatedAt": { "type": "timestamp", "description": "Last update time" },
+        "authorUid": { "type": "string", "description": "UID of the user who created the template" }
+      },
+      "required": ["name", "content", "type", "createdAt", "authorUid"]
+    },
+    "Distribution": {
+      "title": "Distribution",
+      "description": "A record of food tray distribution to a school.",
+      "type": "object",
+      "properties": {
+        "sekolah": { "type": "string", "description": "Name of the school" },
+        "porsiKecil": { "type": "number", "description": "Number of small portions sent" },
+        "porsiBesar": { "type": "number", "description": "Number of large portions sent" },
+        "tendik": { "type": "number", "description": "Number of staff portions" },
+        "totalOmpreng": { "type": "number", "description": "Total number of food trays" },
+        "alergiKecil": { "type": "number", "description": "Number of small portions with allergies" },
+        "alergiBesar": { "type": "number", "description": "Number of large portions with allergies" },
+        "status": { "type": "string", "enum": ["PEMORSIAN_SELESAI", "PENGEMASAN_SELESAI", "LOADING_SELESAI", "RETUR_SELESAI"], "description": "Current status of the distribution" },
+        "returKecil": { "type": "number", "description": "Number of small portions returned" },
+        "returBesar": { "type": "number", "description": "Number of large portions returned" },
+        "selisihKecil": { "type": "number", "description": "Difference in small portions" },
+        "selisihBesar": { "type": "number", "description": "Difference in large portions" },
+        "estimasiKembali": { "type": "string", "description": "Estimated return time" },
+        "estimasiPengiriman": { "type": "string", "description": "Estimated delivery time" },
+        "picSekolah": { "type": "string", "description": "PIC from the school" },
+        "pic3B": { "type": "string", "description": "PIC from the 3B" },
+        "picPhone": { "type": "string", "description": "WhatsApp number of the PIC" },
+        "createdAt": { "type": "timestamp", "description": "Creation time" },
+        "updatedAt": { "type": "timestamp", "description": "Last update time" },
+        "authorUid": { "type": "string", "description": "UID of the user who created the record" }
+      },
+      "required": ["sekolah", "porsiKecil", "porsiBesar", "status", "createdAt", "updatedAt", "authorUid"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Suggestions and feedback from PICs.",
+      "type": "object",
+      "properties": {
+        "message": { "type": "string", "description": "The feedback message" },
+        "authorUid": { "type": "string", "description": "UID of the user submitting the feedback" },
+        "authorName": { "type": "string", "description": "Name of the user submitting the feedback" },
+        "createdAt": { "type": "timestamp", "description": "Creation time" }
+      },
+      "required": ["message", "authorUid", "createdAt"]
+    },
+    "DataAlergi": {
+      "title": "Data Alergi",
+      "description": "Allergy information for beneficiaries.",
+      "type": "object",
+      "properties": {
+        "nama_lokasi": { "type": "string" },
+        "nama_penerima": { "type": "string" },
+        "jenis_alergi": { "type": "string" },
+        "jumlah": { "type": "number" },
+        "jenis_porsi": { "type": "string", "enum": ["kecil", "besar"] },
+        "catatan": { "type": "string" },
+        "created_at": { "type": "timestamp" }
+      },
+      "required": ["nama_lokasi", "nama_penerima", "jenis_alergi", "jumlah", "jenis_porsi", "created_at"]
+    },
+    "PICRelawan": {
+      "title": "PIC Relawan",
+      "description": "Data for PIC Relawan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Custom ID (PR-XXXX)" },
+        "nama_pic": { "type": "string", "description": "Name of the PIC" },
+        "no_hp": { "type": "string", "description": "Phone number" },
+        "divisi": { "type": "string", "description": "Division" },
+        "created_at": { "type": "timestamp", "description": "Creation time" },
+        "updated_at": { "type": "timestamp", "description": "Last update time" }
+      },
+      "required": ["nama_pic", "no_hp", "divisi", "created_at", "updated_at"]
+    },
+    "RelawanSPPG": {
+      "title": "Relawan SPPG",
+      "description": "Data for SPPG Volunteers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Custom ID (RL-XXXX)" },
+        "nama_relawan": { "type": "string", "description": "Name of the volunteer" },
+        "divisi": { "type": "string", "description": "Division" },
+        "no_hp": { "type": "string", "description": "Phone number" },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"], "description": "Status" },
+        "jenis_kelamin": { "type": "string", "enum": ["L", "P"], "description": "Gender" },
+        "jabatan": { "type": "string", "enum": ["Relawan", "PIC"], "description": "Position" },
+        "created_at": { "type": "timestamp", "description": "Creation time" },
+        "updated_at": { "type": "timestamp", "description": "Last update time" }
+      },
+      "required": ["nama_relawan", "divisi", "no_hp", "status", "jenis_kelamin", "jabatan", "created_at", "updated_at"]
+    },
+    "PICSekolahData": {
+      "title": "PIC Sekolah",
+      "description": "Data for School PICs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Custom ID (PS-XXXX)" },
+        "nama_sekolah": { "type": "string", "description": "School name" },
+        "nama_pic": { "type": "string", "description": "PIC name" },
+        "no_hp": { "type": "string", "description": "Phone number" },
+        "alamat": { "type": "string", "description": "Address" },
+        "created_at": { "type": "timestamp", "description": "Creation time" },
+        "updated_at": { "type": "timestamp", "description": "Last update time" }
+      },
+      "required": ["nama_sekolah", "nama_pic", "no_hp", "alamat", "created_at", "updated_at"]
+    },
+    "PIC3BData": {
+      "title": "PIC 3B",
+      "description": "Data for 3B PICs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Custom ID (P3B-XXXX)" },
+        "nama_3b": { "type": "string", "description": "3B name" },
+        "nama_pic": { "type": "string", "description": "PIC name" },
+        "wilayah": { "type": "string", "description": "Region" },
+        "no_hp": { "type": "string", "description": "Phone number" },
+        "created_at": { "type": "timestamp", "description": "Creation time" },
+        "updated_at": { "type": "timestamp", "description": "Last update time" }
+      },
+      "required": ["nama_3b", "nama_pic", "divisi", "no_hp", "created_at", "updated_at"]
+    },
+    "Divisi": {
+      "title": "Divisi",
+      "description": "Division data.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Custom ID (DV-XXXX)" },
+        "nama_divisi": { "type": "string", "description": "Division name" },
+        "nama_pic": { "type": "string", "description": "PIC name" },
+        "created_at": { "type": "timestamp", "description": "Creation time" },
+        "updated_at": { "type": "timestamp", "description": "Last update time" }
+      },
+      "required": ["nama_divisi", "nama_pic", "created_at", "updated_at"]
+    },
+    "AbsensiMasuk": {
+      "title": "Absensi Masuk",
+      "description": "Morning attendance records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Custom ID (ABS-XXXX)" },
+        "tanggal": { "type": "string", "description": "Date (YYYY-MM-DD)" },
+        "id_relawan": { "type": "string", "description": "Volunteer ID" },
+        "nama_relawan": { "type": "string", "description": "Volunteer name" },
+        "divisi": { "type": "string", "description": "Division" },
+        "nama_pic_input": { "type": "string", "description": "PIC who input the data" },
+        "jam_masuk": { "type": "timestamp", "description": "Time of entry" },
+        "status": { "type": "string", "enum": ["hadir", "terlambat", "alpha", "izin"], "description": "Attendance status" },
+        "keterlambatan_menit": { "type": "number", "description": "Minutes late" },
+        "keterangan": { "type": "string", "description": "Optional notes" },
+        "pelanggaran_sop": { "type": "string", "description": "SOP violation note" },
+        "foto_face": { "type": "string", "description": "URL of the face photo" },
+        "lokasi": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          },
+          "description": "Geolocation coordinates"
+        },
+        "created_at": { "type": "timestamp", "description": "Creation time" }
+      },
+      "required": ["id", "tanggal", "id_relawan", "nama_relawan", "divisi", "nama_pic_input", "jam_masuk", "status", "created_at"]
+    },
+    "AbsensiSholat": {
+      "title": "Absensi Sholat",
+      "description": "Prayer attendance records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Custom ID (SH-XXXX)" },
+        "tanggal": { "type": "string", "description": "Date (YYYY-MM-DD)" },
+        "id_relawan": { "type": "string", "description": "Volunteer ID" },
+        "nama_relawan": { "type": "string", "description": "Volunteer name" },
+        "divisi": { "type": "string", "description": "Division" },
+        "jenis_kelamin": { "type": "string", "enum": ["L", "P"], "description": "Gender" },
+        "status_sholat": { "type": "string", "enum": ["Sholat", "Tidak Sholat", "Berhalangan"], "description": "Prayer status" },
+        "waktu_input": { "type": "timestamp", "description": "Time of input" },
+        "nama_pic_input": { "type": "string", "description": "PIC who input the data" },
+        "keterangan": { "type": "string", "description": "Optional notes" },
+        "foto_face": { "type": "string", "description": "URL of the face photo" },
+        "lokasi": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          },
+          "description": "Geolocation coordinates"
+        },
+        "created_at": { "type": "timestamp", "description": "Creation time" }
+      },
+      "required": ["id", "tanggal", "id_relawan", "nama_relawan", "divisi", "jenis_kelamin", "status_sholat", "waktu_input", "nama_pic_input", "created_at"]
+    },
+    "Sekolah": {
+      "title": "Sekolah",
+      "description": "Data for beneficiary schools.",
+      "type": "object",
+      "properties": {
+        "nama_sekolah": { "type": "string", "description": "School name" },
+        "alamat": { "type": "string", "description": "Address" },
+        "kepala_sekolah": { "type": "string", "description": "Headmaster name" },
+        "no_hp": { "type": "string", "description": "Phone number" },
+        "created_at": { "type": "timestamp", "description": "Creation time" },
+        "updated_at": { "type": "timestamp", "description": "Last update time" }
+      },
+      "required": ["nama_sekolah", "alamat", "kepala_sekolah", "no_hp", "created_at"]
+    },
+    "InventoryItem": {
+      "title": "Inventory Item",
+      "description": "Master data for inventory items.",
+      "type": "object",
+      "properties": {
+        "nama_barang": { "type": "string", "description": "Name of the item" },
+        "deskripsi": { "type": "string", "description": "Description of the item" },
+        "kategori": { "type": "string", "enum": ["Basah", "Kering"], "description": "Category" },
+        "satuan": { "type": "string", "description": "Unit (e.g., kg, liter, pcs)" },
+        "stok_sekarang": { "type": "number", "description": "Current stock level" },
+        "min_stok": { "type": "number", "description": "Minimum stock level for alerts" },
+        "harga_satuan_terakhir": { "type": "number", "description": "Last purchase price per unit" },
+        "created_at": { "type": "timestamp", "description": "Creation time" },
+        "updated_at": { "type": "timestamp", "description": "Last update time" }
+      },
+      "required": ["nama_barang", "kategori", "satuan", "stok_sekarang", "min_stok"]
+    },
+    "InventoryIn": {
+      "title": "Inventory In",
+      "description": "Record of incoming inventory items.",
+      "type": "object",
+      "properties": {
+        "tanggal_masuk": { "type": "string", "description": "Date of entry (YYYY-MM-DD)" },
+        "id_barang": { "type": "string", "description": "Reference to InventoryItem ID" },
+        "nama_barang": { "type": "string", "description": "Name of the item" },
+        "kategori": { "type": "string", "description": "Category" },
+        "nama_supplier": { "type": "string", "description": "Supplier name" },
+        "kontak_supplier": { "type": "string", "description": "Supplier contact" },
+        "jumlah": { "type": "number", "description": "Quantity received" },
+        "expired_date": { "type": "string", "description": "Expiration date" },
+        "kondisi": { "type": "string", "enum": ["baik", "rusak"], "description": "Condition" },
+        "catatan_kondisi": { "type": "string", "description": "Notes about condition" },
+        "petugas": { "type": "string", "description": "Staff who received the item" },
+        "created_at": { "type": "timestamp", "description": "Creation time" }
+      },
+      "required": ["tanggal_masuk", "id_barang", "nama_barang", "jumlah", "kondisi", "petugas", "created_at"]
+    },
+    "InventoryOut": {
+      "title": "Inventory Out",
+      "description": "Record of outgoing inventory items.",
+      "type": "object",
+      "properties": {
+        "tanggal_keluar": { "type": "string", "description": "Date of exit (YYYY-MM-DD)" },
+        "id_barang": { "type": "string", "description": "Reference to InventoryItem ID" },
+        "nama_barang": { "type": "string", "description": "Name of the item" },
+        "jumlah": { "type": "number", "description": "Quantity taken" },
+        "kebutuhan_menu": { "type": "string", "description": "Menu requirement" },
+        "pic_dapur": { "type": "string", "description": "Kitchen PIC" },
+        "petugas_gudang": { "type": "string", "description": "Warehouse staff" },
+        "created_at": { "type": "timestamp", "description": "Creation time" }
+      },
+      "required": ["tanggal_keluar", "id_barang", "nama_barang", "jumlah", "pic_dapur", "petugas_gudang", "created_at"]
+    },
+    "InventoryOpname": {
+      "title": "Inventory Opname",
+      "description": "Record of stock opname.",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "description": "Date of opname (YYYY-MM-DD)" },
+        "tipe": { "type": "string", "enum": ["Harian", "Mingguan", "Bulanan"], "description": "Opname type" },
+        "id_barang": { "type": "string", "description": "Reference to InventoryItem ID" },
+        "nama_barang": { "type": "string", "description": "Name of the item" },
+        "stok_sistem": { "type": "number", "description": "Stock level in system" },
+        "stok_fisik": { "type": "number", "description": "Actual physical stock level" },
+        "selisih": { "type": "number", "description": "Difference" },
+        "keterangan": { "type": "string", "description": "Notes" },
+        "status": { "type": "string", "enum": ["pending", "approved"], "description": "Approval status" },
+        "petugas": { "type": "string", "description": "Staff who performed opname" },
+        "created_at": { "type": "timestamp", "description": "Creation time" }
+      },
+      "required": ["tanggal", "tipe", "id_barang", "nama_barang", "stok_sistem", "stok_fisik", "status", "petugas", "created_at"]
+    },
+    "SOP": {
+      "title": "SOP",
+      "description": "Standard Operating Procedures by division.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "divisi": { "type": "string" },
+        "judul": { "type": "string" },
+        "deskripsi": { "type": "string" },
+        "poin_penilaian": { "type": "array", "items": { "type": "string" } },
+        "created_at": { "type": "timestamp" },
+        "updated_at": { "type": "timestamp" }
+      },
+      "required": ["divisi", "judul", "poin_penilaian", "created_at"]
+    },
+    "EvaluasiKinerja": {
+      "title": "Evaluasi Kinerja",
+      "description": "Performance evaluation for volunteers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "id_relawan": { "type": "string" },
+        "nama_relawan": { "type": "string" },
+        "divisi": { "type": "string" },
+        "periode": { "type": "string", "description": "Month/Year or Date range" },
+        "skor_kehadiran": { "type": "number" },
+        "skor_sop": { "type": "number" },
+        "skor_total": { "type": "number" },
+        "catatan": { "type": "string" },
+        "penilai_uid": { "type": "string" },
+        "created_at": { "type": "timestamp" }
+      },
+      "required": ["id_relawan", "periode", "skor_total", "penilai_uid", "created_at"]
+    },
+    "PenjualanMinyak": {
+      "title": "Penjualan Minyak Goreng Bekas",
+      "description": "Record of used cooking oil sales and related expenses.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tanggal": { "type": "string", "description": "Date of transaction (YYYY-MM-DD)" },
+        "jumlah_liter": { "type": "number", "description": "Amount of oil in liters" },
+        "harga_per_liter": { "type": "number", "description": "Selling price per liter" },
+        "total_penjualan": { "type": "number", "description": "Total revenue (liter * price)" },
+        "pengeluaran": { "type": "number", "description": "Related expenses" },
+        "hasil_bersih": { "type": "number", "description": "Net profit (total_penjualan - pengeluaran)" },
+        "pembeli": { "type": "string", "description": "Buyer name" },
+        "keterangan": { "type": "string", "description": "Optional notes" },
+        "petugas_uid": { "type": "string", "description": "UID of the staff who recorded the transaction" },
+        "created_at": { "type": "timestamp" }
+      },
+      "required": ["tanggal", "jumlah_liter", "harga_per_liter", "total_penjualan", "pengeluaran", "hasil_bersih", "petugas_uid", "created_at"]
+    }
+  },
+  "firestore": {
+    "/distributions/{distributionId}": {
+      "schema": { "$ref": "#/entities/Distribution" },
+      "description": "Stores all distribution records."
+    },
+    "/menus/{menuId}": {
+      "schema": { "$ref": "#/entities/Menu" },
+      "description": "Stores daily menu information."
+    },
+    "/menuTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/MenuTemplate" },
+      "description": "Stores menu templates."
+    },
+    "/users/{email}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Stores user roles."
+    },
+    "/feedbacks/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Stores feedback and suggestions."
+    },
+    "/data_alergi/{id}": {
+      "schema": { "$ref": "#/entities/DataAlergi" },
+      "description": "Stores allergy data."
+    },
+    "/pic_relawan/{id}": {
+      "schema": { "$ref": "#/entities/PICRelawan" },
+      "description": "Stores PIC Relawan data."
+    },
+    "/relawan_sppg/{id}": {
+      "schema": { "$ref": "#/entities/RelawanSPPG" },
+      "description": "Stores SPPG Volunteer data."
+    },
+    "/pic_sekolah_data/{id}": {
+      "schema": { "$ref": "#/entities/PICSekolahData" },
+      "description": "Stores School PIC data."
+    },
+    "/pic_3b_data/{id}": {
+      "schema": { "$ref": "#/entities/PIC3BData" },
+      "description": "Stores 3B PIC data."
+    },
+    "/divisi/{id}": {
+      "schema": { "$ref": "#/entities/Divisi" },
+      "description": "Stores Division data."
+    },
+    "/absensi_masuk/{id}": {
+      "schema": { "$ref": "#/entities/AbsensiMasuk" },
+      "description": "Stores morning attendance records."
+    },
+    "/absensi_sholat/{id}": {
+      "schema": { "$ref": "#/entities/AbsensiSholat" },
+      "description": "Stores prayer attendance records."
+    },
+    "/sekolah/{id}": {
+      "schema": { "$ref": "#/entities/Sekolah" },
+      "description": "Stores school data."
+    },
+    "/inventory_items/{id}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Stores master inventory items."
+    },
+    "/inventory_in/{id}": {
+      "schema": { "$ref": "#/entities/InventoryIn" },
+      "description": "Stores incoming inventory records."
+    },
+    "/inventory_out/{id}": {
+      "schema": { "$ref": "#/entities/InventoryOut" },
+      "description": "Stores outgoing inventory records."
+    },
+    "/inventory_opname/{id}": {
+      "schema": { "$ref": "#/entities/InventoryOpname" },
+      "description": "Stores stock opname records."
+    },
+    "/sop/{id}": {
+      "schema": { "$ref": "#/entities/SOP" },
+      "description": "Stores SOP data."
+    },
+    "/evaluasi_kinerja/{id}": {
+      "schema": { "$ref": "#/entities/EvaluasiKinerja" },
+      "description": "Stores performance evaluation records."
+    },
+    "/penjualan_minyak/{id}": {
+      "schema": { "$ref": "#/entities/PenjualanMinyak" },
+      "description": "Stores used cooking oil sales records."
+    }
+  }
+}

@@ -1,0 +1,302 @@
+677-    </div>
+678-  );
+679-};
+680-
+681-function Dashboard() {
+682:  const [activeTab, setActiveTab] = useState<'pemorsian' | 'loading' | 'retur' | 'users' | 'monitoring' | 'asisten' | 'gizi' | 'analytics' | 'payroll' | 'mgmt' | 'absensi' | 'sekolah' | 'akuntansi'>('monitoring');
+683-  const [distributions, setDistributions] = useState<Distribution[]>([]);
+684-  const [pemorsianList, setPemorsianList] = useState<any[]>([]);
+685-  const [sekolahList, setSekolahList] = useState<any[]>([]);
+686-  const [menus, setMenus] = useState<Menu[]>([]);
+687-  const [currentMenu, setCurrentMenu] = useState<Menu | null>(null);
+688-  const [regularMenuInput, setRegularMenuInput] = useState('');
+689-  const [allergyMenuInput, setAllergyMenuInput] = useState('');
+690-  const [allergyNotesInput, setAllergyNotesInput] = useState('');
+691-  const [regularMenuPhotos, setRegularMenuPhotos] = useState<string[]>([]);
+692-  const [allergyMenuPhotos, setAllergyMenuPhotos] = useState<string[]>([]);
+693-  const [isUploadingRegular, setIsUploadingRegular] = useState(false);
+694-  const [isUploadingAllergy, setIsUploadingAllergy] = useState(false);
+695-  const [lastSavedRegular, setLastSavedRegular] = useState('');
+696-  const [lastSavedAllergy, setLastSavedAllergy] = useState('');
+697-  const [lastSavedAllergyNotes, setLastSavedAllergyNotes] = useState('');
+698-  const [isAutoSaving, setIsAutoSaving] = useState(false);
+699-  
+700-  const [templates, setTemplates] = useState<MenuTemplate[]>([]);
+701-  const [showTemplateModal, setShowTemplateModal] = useState(false);
+702-  const [templateName, setTemplateName] = useState('');
+--
+862-    setSelectedRelawanIds([]);
+863-  }, [selectedDivisiMasuk, selectedDivisiSholat, selectedDate, activeAbsensiSubTab]);
+864-  
+865-  useEffect(() => {
+866-    if (userRole === 'pic_sekolah' || userRole === 'pic_3b' || userRole === 'kepala_sppg' || userRole === 'mitra_sppg') {
+867:      setActiveTab('monitoring');
+868-    } else if (userRole === 'akuntansi') {
+869:      setActiveTab('akuntansi');
+870-    } else if (userRole === 'distribusi_1' || userRole === 'distribusi_2') {
+871:      setActiveTab('loading');
+872-    } else if (userRole === 'dapur') {
+873:      setActiveTab('pemorsian');
+874-    } else if (userRole === 'gudang') {
+875:      setActiveTab('retur');
+876-    } else if (userRole === 'asisten_lapangan') {
+877:      setActiveTab('monitoring');
+878-    } else if (userRole === 'ahli_gizi') {
+879:      setActiveTab('gizi');
+880-    } else if (userRole === 'pic_divisi') {
+881:      setActiveTab('absensi');
+882-      // Find the division for this PIC
+883-      const currentUserData = usersList.find(u => u.email.toLowerCase() === auth.currentUser?.email?.toLowerCase());
+884-      if (currentUserData && (currentUserData as any).divisi) {
+885-        const div = (currentUserData as any).divisi;
+886-        setSelectedDivisiMasuk(div);
+887-        setSelectedDivisiSholat(div);
+888-        setSelectedDivisiRekap(div);
+889-      }
+890-    }
+891-  }, [userRole, usersList]);
+892-
+893-  // Users Management state
+894-  const [newUserEmail, setNewUserEmail] = useState('');
+895-  const [newUserName, setNewUserName] = useState('');
+896-  const [newUserDivisi, setNewUserDivisi] = useState('');
+897-  const [newUserRole, setNewUserRole] = useState<string>('distribusi_1');
+898-  const [isSubmittingUser, setIsSubmittingUser] = useState(false);
+899-  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+900-  const [selectedDetail, setSelectedDetail] = useState<Distribution | null>(null);
+901-
+--
+3281-          </div>
+3282-        )}
+3283-        <div className="max-w-4xl mx-auto flex overflow-x-auto">
+3284-          {hasPermission('manage_gizi') && (
+3285-            <button
+3286:              onClick={() => setActiveTab('gizi')}
+3287-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3288-                activeTab === 'gizi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3289-              }`}
+3290-            >
+3291-              <Users className="w-5 h-5" />
+3292-              Ahli Gizi
+3293-            </button>
+3294-          )}
+3295-          {hasPermission('manage_sekolah') && (
+3296-            <button
+3297:              onClick={() => setActiveTab('sekolah')}
+3298-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3299-                activeTab === 'sekolah' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3300-              }`}
+3301-            >
+3302-              <Building2 className="w-5 h-5" />
+3303-              Sekolah
+3304-            </button>
+3305-          )}
+3306-          {hasPermission('manage_asisten') && (
+3307-            <button
+3308:              onClick={() => setActiveTab('asisten')}
+3309-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3310-                activeTab === 'asisten' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3311-              }`}
+3312-            >
+3313-              <ClipboardList className="w-5 h-5" />
+3314-              Asisten Lapangan
+3315-            </button>
+3316-          )}
+3317-          {hasPermission('manage_pemorsian') && (
+3318-            <button
+3319:              onClick={() => setActiveTab('pemorsian')}
+3320-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3321-                activeTab === 'pemorsian' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3322-              }`}
+3323-            >
+3324-              <CheckCircle2 className="w-5 h-5" />
+3325-              1. Pemorsian
+3326-            </button>
+3327-          )}
+3328-          {hasPermission('manage_loading') && (
+3329-            <button
+3330:              onClick={() => setActiveTab('loading')}
+3331-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3332-                activeTab === 'loading' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3333-              }`}
+3334-            >
+3335-              <Truck className="w-5 h-5" />
+3336-              2. Loading
+3337-            </button>
+3338-          )}
+3339-          {hasPermission('manage_retur') && (
+3340-            <button
+3341:              onClick={() => setActiveTab('retur')}
+3342-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3343-                activeTab === 'retur' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3344-              }`}
+3345-            >
+3346-              <RotateCcw className="w-5 h-5" />
+3347-              3. Food Tray Kembali
+3348-            </button>
+3349-          )}
+3350-          {hasPermission('view_monitoring') && (
+3351-            <button
+3352:              onClick={() => setActiveTab('monitoring')}
+3353-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3354-                activeTab === 'monitoring' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3355-              }`}
+3356-            >
+3357-              <Files className="w-5 h-5" />
+3358-              Monitoring
+3359-            </button>
+3360-          )}
+3361-          {hasPermission('view_analytics') && (
+3362-            <button
+3363:              onClick={() => setActiveTab('analytics')}
+3364-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3365-                activeTab === 'analytics' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3366-              }`}
+3367-            >
+3368-              <Activity className="w-5 h-5" />
+3369-              Analytics
+3370-            </button>
+3371-          )}
+3372-          {hasPermission('manage_pic_relawan') && (
+3373-            <button
+3374:              onClick={() => setActiveTab('mgmt')}
+3375-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3376-                activeTab === 'mgmt' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3377-              }`}
+3378-            >
+3379-              <Building2 className="w-5 h-5" />
+3380-              PIC & Relawan
+3381-            </button>
+3382-          )}
+3383-          {hasPermission('manage_payroll') && (
+3384-            <button
+3385:              onClick={() => setActiveTab('payroll')}
+3386-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3387-                activeTab === 'payroll' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3388-              }`}
+3389-            >
+3390-              <ClipboardList className="w-5 h-5" />
+3391-              Payroll
+3392-            </button>
+3393-          )}
+3394-          {hasPermission('manage_absensi') && (
+3395-            <button
+3396:              onClick={() => setActiveTab('absensi')}
+3397-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3398-                activeTab === 'absensi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3399-              }`}
+3400-            >
+3401-              <CalendarCheck className="w-5 h-5" />
+3402-              Absensi
+3403-            </button>
+3404-          )}
+3405-          {(hasPermission('manage_akuntansi') || hasPermission('manage_minyak') || hasPermission('manage_payroll')) && (
+3406-            <button
+3407:              onClick={() => setActiveTab('akuntansi')}
+3408-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3409-                activeTab === 'akuntansi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3410-              }`}
+3411-            >
+3412-              <BarChart3 className="w-5 h-5" />
+3413-              Keuangan & Payroll
+3414-            </button>
+3415-          )}
+3416-          {hasPermission('manage_inventory') && (
+3417-            <button
+3418:              onClick={() => setActiveTab('inventory')}
+3419-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3420-                activeTab === 'inventory' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3421-              }`}
+3422-            >
+3423-              <Package className="w-5 h-5" />
+3424-              Inventory
+3425-            </button>
+3426-          )}
+3427-          {(hasPermission('manage_users') || hasPermission('manage_settings')) && (
+3428-            <button
+3429:              onClick={() => setActiveTab('users')}
+3430-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3431-                activeTab === 'users' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3432-              }`}
+3433-            >
+3434-              <Users className="w-5 h-5" />
+3435-              Pengguna & Pengaturan
+3436-            </button>
+3437-          )}
+3438-          {hasPermission('manage_roles') && (
+3439-            <button
+3440:              onClick={() => setActiveTab('roles')}
+3441-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+3442-                activeTab === 'roles' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+3443-              }`}
+3444-            >
+3445-              <Shield className="w-5 h-5" />
+3446-              Peran & Izin
+3447-            </button>
+3448-          )}
+3449-        </div>
+3450-      </div>
+3451-
+3452-      {/* Main Content */}
+3453-      <main className="max-w-4xl mx-auto p-4 md:p-6">
+3454-        {userRole === null ? (
+3455-          <div className="flex flex-col justify-center items-center py-20">
+3456-            <XCircle className="w-12 h-12 text-red-500 mb-4" />
+3457-            <h2 className="text-xl font-bold text-gray-800">Akses Ditolak</h2>
+3458-            <p className="text-gray-600 mt-2 text-center">Akun Anda belum memiliki peran yang ditetapkan.<br/>Silakan hubungi administrator.</p>
+3459-          </div>
+3460-        ) : loading ? (
+--
+6332-                  </div>
+6333-                </div>
+6334-              </div>
+6335-            )}
+6336-            {activeTab === 'sekolah' && hasPermission('manage_sekolah') && (
+6337:              <SekolahManagement setActiveTab={setActiveTab} />
+6338-            )}
+6339-
+6340-            {activeTab === 'inventory' && hasPermission('manage_inventory') && (
+6341-              <InventoryManagement />
+6342-            )}
+6343-
+6344-            {activeTab === 'akuntansi' && (hasPermission('manage_akuntansi') || hasPermission('manage_minyak') || hasPermission('manage_payroll')) && (
+6345-              <div className="space-y-6">
+6346-                <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-200 overflow-x-auto">
+6347-                  <div className="flex gap-2 min-w-max">
+6348-                    {[
+6349-                      ...(hasPermission('manage_minyak') || hasPermission('manage_akuntansi') ? [{ id: 'minyak', label: 'Penjualan Minyak', icon: BarChart3 }] : []),
+6350-                      ...(hasPermission('manage_payroll') || hasPermission('manage_akuntansi') ? [{ id: 'payroll', label: 'Payroll', icon: ClipboardList }] : [])
+6351-                    ].map((tab) => (
+6352-                      <button
+6353-                        key={tab.id}
+6354-                        onClick={() => setActiveAkuntansiSubTab(tab.id as any)}
+6355-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-colors ${
+6356-                          activeAkuntansiSubTab === tab.id ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+6357-                        }`}
+--
+6514-                      <h2 className="text-xl font-bold text-gray-800 mb-2">Manajemen Payroll</h2>
+6515-                      <p className="text-gray-600 mb-6">Kelola tarif dan rekapitulasi gaji relawan.</p>
+6516-                      {/* Payroll content will be handled by the existing payroll tab logic if we want to integrate it here */}
+6517-                      <div className="p-8 text-center bg-gray-50 rounded-xl border border-dashed border-gray-300">
+6518-                        <p className="text-gray-500 italic">Gunakan tab &quot;Payroll&quot; utama untuk manajemen gaji lengkap, atau kami akan memindahkan fiturnya ke sini sepenuhnya jika diperlukan.</p>
+6519:                        <button onClick={() => setActiveTab('payroll')} className="mt-4 px-6 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition-colors">
+6520-                          Buka Tab Payroll
+6521-                        </button>
+6522-                      </div>
+6523-                    </div>
+6524-                  </div>
+6525-                )}
+6526-              </div>
+6527-            )}
+6528-            
+6529-            {/* TAB: ROLES & PERMISSIONS */}
+6530-            {activeTab === 'roles' && hasPermission('manage_roles') && (
+6531-              <div className="space-y-6">
+6532-                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
+6533-                  <h2 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+6534-                    <Shield className="w-6 h-6 text-blue-600" />
+6535-                    Manajemen Peran & Izin
+6536-                  </h2>
+6537-                  <div className="overflow-x-auto">
+6538-                    <table className="w-full text-left border-collapse">
+6539-                      <thead>
