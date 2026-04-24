@@ -1,5 +1,10 @@
 {
   "name": "SPPG PURWOREJO 4",
-  "description": "Sistem Alur Distribusi Food Tray & Makan Bergizi",
-  "requestFramePermissions": ["camera", "geolocation"]
+  "description": "Sistem Alur Distribusi Food Tray, Makanan Bergizi & Manajemen Limbah/Minyak",
+  "requestFramePermissions": [
+    "notifications",
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": []
 }

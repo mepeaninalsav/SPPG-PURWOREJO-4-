@@ -1,29 +1,96 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import NextImage from 'next/image';
 import { db, auth, storage } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, addDoc, updateDoc, doc, onSnapshot, serverTimestamp, query, orderBy, getDoc, setDoc, where } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, onSnapshot, serverTimestamp, query, orderBy, getDoc, setDoc, where, limit, getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import Auth from '@/components/Auth';
-import { Shield, CheckCircle2, Truck, RotateCcw, LogOut, Loader2, XCircle, Download, Share2, Bell, Users, Trash2, UserPlus, Files, Info, Printer, Save, BookOpen, Activity, Building2, User, Package, Clock, Calendar, ClipboardList, Edit, CalendarCheck, Heart, BarChart3, LayoutGrid, FileText, AlertTriangle, Camera, MapPin, Star, X, ChevronRight } from 'lucide-react';
+import { Shield, CheckCircle2, Truck, RotateCcw, LogOut, Loader2, XCircle, Download, Share2, Bell, Users, Trash2, UserPlus, Files, Info, Printer, Save, BookOpen, Activity, Building2, User, Package, Clock, Calendar, ClipboardList, Edit, CalendarCheck, Heart, BarChart3, LayoutGrid, FileText, AlertTriangle, Camera, MapPin, Star, X, ChevronRight, ChevronLeft, TrendingUp, Utensils } from 'lucide-react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import { Toaster, toast } from 'sonner';
+import { OperationType, Distribution, DistributionStatus, Menu, MenuTemplate, Feedback, PICRelawan, RelawanSPPG, Divisi, AbsensiMasuk, AbsensiSholat, PICKaderData, PICSekolahData, PIC3BData, InventoryItem, SOP, EvaluasiKinerja, PenjualanMinyak } from '@/types';
 import { deleteDoc } from 'firebase/firestore';
+import dynamic from 'next/dynamic';
 import Papa from 'papaparse';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import SekolahManagement from '@/components/SekolahManagement';
-import InventoryManagement from '@/components/InventoryManagement';
-import AsistenLapanganTab from '@/components/AsistenLapanganTab';
-import DataAlergiTab from '@/components/DataAlergiTab';
-import PemorsianTab from '@/components/PemorsianTab';
+import OnboardingTour from '@/components/OnboardingTour';
+
+const SekolahManagement = dynamic(() => import('@/components/SekolahManagement'), { 
+  ssr: false, 
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Master Sekolah...</p></div> 
+});
+const InventoryManagement = dynamic(() => import('@/components/InventoryManagement'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Inventaris...</p></div>
+});
+const AsistenLapanganTab = dynamic(() => import('@/components/AsistenLapanganTab'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Data Lapangan...</p></div>
+});
+const DataAlergiTab = dynamic(() => import('@/components/DataAlergiTab'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Data Alergi...</p></div>
+});
+const ReportingModule = dynamic(() => import('@/components/ReportingModule'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Laporan...</p></div>
+});
+const PemorsianTab = dynamic(() => import('@/components/PemorsianTab'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Modul Dapur...</p></div>
+});
+const MetricsGrid = dynamic(() => import('@/components/MetricsGrid'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Dashboard...</p></div>
+});
+const IncentiveEstimates = dynamic(() => import('@/components/IncentiveEstimates'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Estimasi...</p></div>
+});
+const MonitoringSummary = dynamic(() => import('../components/MonitoringSummary'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Ringkasan...</p></div>
+});
+const MonitoringDashboard = dynamic(() => import('../components/MonitoringDashboard'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Dashboard Monitoring...</p></div>
+});
+const FeedbackModule = dynamic(() => import('@/components/FeedbackModule'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Modul Feedback...</p></div>
+});
+const RelawanAttendanceTable = dynamic(() => import('@/components/RelawanAttendanceTable'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Data Kehadiran...</p></div>
+});
+const DistributionChart = dynamic(() => import('@/components/DistributionChart'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Grafik...</p></div>
+});
+const PayrollEstimate = dynamic(() => import('@/components/PayrollEstimate'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Estimasi Payroll...</p></div>
+});
+const DailyDistributionStatus = dynamic(() => import('@/components/DailyDistributionStatus'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Status Distribusi...</p></div>
+});
+
+const MinyakManagement = dynamic(() => import('@/components/MinyakManagement'), { 
+  ssr: false,
+  loading: () => <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" /><p>Memuat Laporan Minyak...</p></div>
+});
 
 const AVAILABLE_PERMISSIONS = [
   { id: 'view_monitoring', label: 'Lihat Monitoring', group: 'Monitoring', description: 'Melihat status distribusi' },
   { id: 'view_analytics', label: 'Lihat Analytics', group: 'Analytics', description: 'Melihat dashboard statistik' },
+  { id: 'view_reporting', label: 'Lihat Laporan Performance', group: 'Analytics', description: 'Melihat laporan ketepatan waktu dan retur' },
   { id: 'manage_pemorsian', label: 'Kelola Pemorsian (Dapur)', group: 'Distribusi', description: 'Input data porsi awal' },
   { id: 'manage_loading', label: 'Kelola Loading (Distribusi)', group: 'Distribusi', description: 'Input status loading armada' },
   { id: 'manage_retur', label: 'Kelola Retur (Gudang)', group: 'Distribusi', description: 'Input data retur dan sisa' },
@@ -45,32 +112,18 @@ const AVAILABLE_PERMISSIONS = [
 ];
 
 const DEFAULT_ROLES: Record<string, string[]> = {
-  admin: ['view_monitoring', 'view_analytics', 'manage_pemorsian', 'manage_loading', 'manage_retur', 'manage_gizi', 'manage_asisten', 'manage_pic_relawan', 'manage_absensi', 'manage_payroll', 'manage_sekolah', 'manage_users', 'manage_settings', 'manage_roles', 'manage_inventory', 'manage_sop', 'manage_evaluasi', 'manage_minyak', 'manage_akuntansi', 'delete_distribution'],
-  kitchen_staff: ['manage_pemorsian'],
-  distribution_team: ['manage_loading'],
-  kepala_sppg: ['view_monitoring', 'view_analytics'],
-  asisten_lapangan: ['view_monitoring', 'manage_asisten', 'manage_pic_relawan', 'manage_absensi'],
-  dapur: ['view_monitoring', 'manage_pemorsian', 'manage_absensi', 'manage_minyak', 'manage_settings'],
-  distribusi_1: ['view_monitoring', 'manage_loading', 'manage_absensi'],
-  distribusi_2: ['view_monitoring', 'manage_loading', 'manage_absensi'],
-  gudang: ['view_monitoring', 'manage_retur', 'manage_absensi', 'manage_inventory'],
+  admin: ['view_monitoring', 'view_analytics', 'view_reporting', 'manage_pemorsian', 'manage_loading', 'manage_retur', 'manage_gizi', 'manage_asisten', 'manage_pic_relawan', 'manage_absensi', 'manage_payroll', 'manage_sekolah', 'manage_users', 'manage_settings', 'manage_roles', 'manage_inventory', 'manage_sop', 'manage_evaluasi', 'manage_minyak', 'manage_akuntansi', 'delete_distribution'],
+  dapur: ['view_monitoring', 'manage_pemorsian', 'manage_absensi', 'manage_minyak', 'manage_inventory', 'manage_sekolah'],
+  distribusi: ['view_monitoring', 'manage_loading', 'manage_retur', 'manage_absensi', 'manage_sekolah'],
+  gudang: ['view_monitoring', 'manage_inventory', 'manage_absensi'],
+  asisten_lapangan: ['view_monitoring', 'manage_asisten', 'manage_pic_relawan', 'manage_absensi', 'manage_evaluasi'],
   ahli_gizi: ['view_monitoring', 'manage_gizi', 'manage_absensi'],
+  akuntansi: ['view_monitoring', 'view_analytics', 'view_reporting', 'manage_payroll', 'manage_minyak', 'manage_akuntansi'],
+  kepala_sppg: ['view_monitoring', 'view_analytics'],
   pic_sekolah: ['view_monitoring'],
   pic_kader: ['view_monitoring'],
-  pic3b: ['view_monitoring'],
-  mitra_sppg: ['view_monitoring'],
-  pic_divisi: ['manage_absensi'],
-  akuntansi: ['view_monitoring', 'view_analytics', 'manage_payroll', 'manage_minyak', 'manage_akuntansi']
+  pic_divisi: ['manage_absensi']
 };
-
-enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
 
 interface FirestoreErrorInfo {
   error: string;
@@ -92,8 +145,11 @@ interface FirestoreErrorInfo {
 }
 
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const message = error instanceof Error ? error.message : String(error);
+  const isOfflineError = message.includes('client is offline') || message.includes('Could not reach Cloud Firestore backend');
+  
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: message,
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
@@ -110,114 +166,22 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     operationType,
     path
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
-}
-
-type DistributionStatus = 'PEMORSIAN_SELESAI' | 'PENGEMASAN_SELESAI' | 'LOADING_SELESAI' | 'RETUR_SELESAI';
-
-interface Distribution {
-  id: string;
-  sekolah: string;
-  porsiKecil: number;
-  porsiBesar: number;
-  tendik?: number;
-  totalOmpreng?: number;
-  alergiKecil?: number;
-  alergiBesar?: number;
-  status: DistributionStatus;
-  returKecil?: number;
-  returBesar?: number;
-  selisihKecil?: number;
-  selisihBesar?: number;
-  estimasiKembali?: string;
-  estimasiPengiriman?: string;
-  picSekolah?: string;
-  pic3B?: string;
-  picPhone?: string;
-  createdAt: any;
-  updatedAt: any;
-  authorUid: string;
-}
-
-interface Menu {
-  id: string;
-  date: string;
-  regularMenu?: string;
-  allergyMenu?: string;
-  allergyNotes?: string;
-  regularMenuPhotos?: string[];
-  allergyMenuPhotos?: string[];
-  createdAt?: any;
-  updatedAt: any;
-  regularAuthorUid?: string;
-  regularAuthorName?: string;
-  allergyAuthorUid?: string;
-  allergyAuthorName?: string;
-}
-
-interface MenuTemplate {
-  id: string;
-  name: string;
-  content: string;
-  type: 'regular' | 'allergy';
-  createdAt: any;
-  authorUid: string;
-}
-
-interface Feedback {
-  id: string;
-  message: string;
-  authorUid: string;
-  authorName?: string;
-  createdAt: any;
-}
-
-interface PICRelawan {
-  id: string;
-  nama_pic: string;
-  no_hp: string;
-  divisi: string;
-  created_at: any;
-  updated_at: any;
-}
-
-interface RelawanSPPG {
-  id: string;
-  nama_relawan: string;
-  divisi: string;
-  no_hp: string;
-  status: 'aktif' | 'nonaktif';
-  jenis_kelamin: 'L' | 'P';
-  jabatan: 'Relawan' | 'PIC';
-  created_at: any;
-  updated_at: any;
-}
-
-interface Divisi {
-  id: string;
-  nama_divisi: string;
-  nama_pic: string;
-  jam_masuk: string; // Format: "HH:mm" or "HH:mm, HH:mm"
-  created_at: any;
-  updated_at: any;
-}
-
-interface AbsensiMasuk {
-  id: string;
-  tanggal: string;
-  id_relawan: string;
-  nama_relawan: string;
-  divisi: string;
-  nama_pic_input: string;
-  jam_masuk: any;
-  status: 'hadir' | 'terlambat' | 'alpha' | 'izin';
-  keterlambatan_menit: number;
-  keterangan: string;
-  pelanggaran_sop?: string;
-  foto_face?: string;
-  lokasi?: { lat: number; lng: number };
-  created_at: any;
+  
+  const logPrefix = `[Firestore ${operationType} Error]${path ? ` at ${path}` : ''}:`;
+  console.error(logPrefix, message, errInfo);
+  
+  if (isOfflineError) {
+    toast.error("Koneksi bermasalah. Pastikan internet Anda stabil.");
+    return;
+  }
+  
+  if (operationType === OperationType.UPDATE || operationType === OperationType.CREATE || operationType === OperationType.DELETE) {
+    if (message.includes('permission-denied')) {
+      toast.error(`Akses ditolak: Anda tidak memiliki izin untuk ${operationType.toLowerCase()} data ${path || ''}.`);
+    } else {
+      toast.error(`Terjadi kesalahan saat ${operationType.toLowerCase()}: ${message}`);
+    }
+  }
 }
 
 const SOP_VIOLATIONS: Record<string, string[]> = {
@@ -227,103 +191,6 @@ const SOP_VIOLATIONS: Record<string, string[]> = {
   'Gudang': ['Stok tidak update', 'Barang berantakan', 'Salah input stok', 'Tidak pakai sepatu safety'],
   'Umum': ['Tidak pakai seragam', 'Tidak sopan', 'Merokok di area kerja', 'Bermain HP saat kerja', 'Meninggalkan pos tanpa izin']
 };
-
-interface AbsensiSholat {
-  id: string;
-  tanggal: string;
-  id_relawan: string;
-  nama_relawan: string;
-  divisi: string;
-  jenis_kelamin: 'L' | 'P';
-  waktu_sholat?: 'Subuh' | 'Dhuhur' | 'Ashar' | 'Maghrib' | 'Isya';
-  status_sholat: 'Sholat Berjamaah' | 'Sholat Sendiri' | 'Tidak Sholat' | 'Berhalangan';
-  waktu_input: any;
-  nama_pic_input: string;
-  keterangan: string;
-  foto_face?: string;
-  lokasi?: { lat: number; lng: number };
-  created_at: any;
-}
-
-interface PICKaderData {
-  id: string;
-  nama_kader: string;
-  no_hp: string;
-  area_tugas: string;
-  created_at: any;
-  updated_at: any;
-}
-
-interface PICSekolahData {
-  id: string;
-  nama_sekolah: string;
-  nama_pic: string;
-  no_hp: string;
-  alamat: string;
-  created_at: any;
-  updated_at: any;
-}
-
-interface PIC3BData {
-  id: string;
-  nama_kader: string;
-  nama_pic: string;
-  wilayah: string;
-  no_hp: string;
-  created_at: any;
-  updated_at: any;
-}
-
-interface InventoryItem {
-  id: string;
-  nama_barang: string;
-  deskripsi?: string;
-  kategori: 'Basah' | 'Kering';
-  satuan: string;
-  stok_sekarang: number;
-  min_stok: number;
-  harga_satuan_terakhir: number;
-  created_at?: any;
-  updated_at?: any;
-}
-
-interface SOP {
-  id: string;
-  divisi: string;
-  judul: string;
-  deskripsi: string;
-  poin_penilaian: string[];
-  created_at: any;
-  updated_at: any;
-}
-
-interface EvaluasiKinerja {
-  id: string;
-  id_relawan: string;
-  nama_relawan: string;
-  divisi: string;
-  periode: string;
-  skor_kehadiran: number;
-  skor_sop: number;
-  skor_total: number;
-  catatan: string;
-  penilai_uid: string;
-  created_at: any;
-}
-
-interface PenjualanMinyak {
-  id: string;
-  tanggal: string;
-  jumlah_liter: number;
-  harga_per_liter: number;
-  total_penjualan: number;
-  pengeluaran: number;
-  hasil_bersih: number;
-  pembeli: string;
-  keterangan: string;
-  petugas_uid: string;
-  created_at: any;
-}
 
 export default function App() {
   return (
@@ -610,9 +477,11 @@ const VerificationModal = ({
 
   useEffect(() => {
     if (isOpen) {
-      setCustomTime(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
-      setKeterangan('');
-      setTimeError('');
+      requestAnimationFrame(() => {
+        setCustomTime(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }));
+        setKeterangan('');
+        setTimeError('');
+      });
     }
   }, [isOpen]);
 
@@ -688,8 +557,23 @@ const VerificationModal = ({
   );
 };
 
+const getWIBDate = (date: Date = new Date()) => {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date);
+};
+
+const getWIBNow = () => {
+  const now = new Date();
+  const utcTime = now.getTime() + (now.getTimezoneOffset() * 60000);
+  return new Date(utcTime + (3600000 * 7));
+};
+
 function Dashboard() {
-  const [activeTab, setActiveTab] = useState<'pemorsian' | 'loading' | 'retur' | 'users' | 'monitoring' | 'asisten' | 'gizi' | 'analytics' | 'payroll' | 'mgmt' | 'absensi' | 'sekolah' | 'akuntansi' | 'inventory' | 'roles'>('monitoring');
+  const [activeTab, setActiveTab] = useState<'pemorsian' | 'loading' | 'retur' | 'users' | 'monitoring' | 'asisten' | 'gizi' | 'analytics' | 'payroll' | 'mgmt' | 'absensi' | 'sekolah' | 'akuntansi' | 'inventory' | 'roles' | 'reporting' | 'minyak'>('pemorsian');
   const [distributions, setDistributions] = useState<Distribution[]>([]);
   const [pemorsianList, setPemorsianList] = useState<any[]>([]);
   const [asistenLapanganList, setAsistenLapanganList] = useState<any[]>([]);
@@ -745,6 +629,8 @@ function Dashboard() {
 
   const [loading, setLoading] = useState(true);
   const [qrToPrint, setQrToPrint] = useState<Distribution | null>(null);
+  const [selectedDistributionDetail, setSelectedDistributionDetail] = useState<Distribution | null>(null);
+  const [isShowingDetailModal, setIsShowingDetailModal] = useState(false);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -761,7 +647,9 @@ function Dashboard() {
 
     // Initial check
     if (!navigator.onLine) {
-      setIsOffline(true);
+      requestAnimationFrame(() => {
+        setIsOffline(true);
+      });
     }
 
     return () => {
@@ -790,8 +678,11 @@ function Dashboard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pemorsianStatus, setPemorsianStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [pemorsianError, setPemorsianError] = useState<string | null>(null);
-  const [pemorsianStartTime, setPemorsianStartTime] = useState('06:00');
+  const [pemorsianStartTime, setPemorsianStartTime] = useState('03:00');
   const [pemorsianEndTime, setPemorsianEndTime] = useState('10:00');
+  const [distribusiWhatsApp, setDistribusiWhatsApp] = useState('');
+  const [kepalaSppgWhatsApp, setKepalaSppgWhatsApp] = useState('');
+  const [operationalDays, setOperationalDays] = useState(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
 
   // Feedback state
@@ -802,6 +693,9 @@ function Dashboard() {
   // Retur state
   const [returInputs, setReturInputs] = useState<Record<string, { kecil: string; besar: string }>>({});
   const [returStatus, setReturStatus] = useState<Record<string, 'loading' | 'success' | 'error'>>({});
+  const [tertinggalList, setTertinggalList] = useState<Distribution[]>([]);
+  const [tertinggalInputs, setTertinggalInputs] = useState<Record<string, { kecil: string; besar: string }>>({});
+  const [tertinggalStatus, setTertinggalStatus] = useState<Record<string, 'loading' | 'success' | 'error'>>({});
 
   // Users Management state
   const [usersList, setUsersList] = useState<{id: string, email: string, role: string, name?: string}[]>([]);
@@ -823,6 +717,18 @@ function Dashboard() {
   const [payrollRole, setPayrollRole] = useState('');
   const [payrollRate, setPayrollRate] = useState('');
   const [isSubmittingPayroll, setIsSubmittingPayroll] = useState(false);
+  const [incentiveConfig, setIncentiveConfig] = useState({
+    tier1: { max: 100, rate: 20000 },
+    tier2: { max: 500, rate: 30000 },
+    tier3: { max: 750, rate: 50000 },
+    tier4: { rate: 60000 },
+    foodtrayRate: 1000,
+    fridayBonusPIC: 0,
+    fridayBonusRelawan: 0
+  });
+  const [isSavingIncentive, setIsSavingIncentive] = useState(false);
+  const [distributionsForPeriod, setDistributionsForPeriod] = useState<Distribution[]>([]);
+  const [absensiMasukForPeriod, setAbsensiMasukForPeriod] = useState<AbsensiMasuk[]>([]);
   
   // PIC & Relawan Management state
   const [picRelawanList, setPicRelawanList] = useState<PICRelawan[]>([]);
@@ -830,19 +736,26 @@ function Dashboard() {
   const [picSekolahList, setPicSekolahList] = useState<PICSekolahData[]>([]);
   const [picKaderList, setPicKaderList] = useState<PICKaderData[]>([]);
   const [pic3BList, setPic3BList] = useState<PIC3BData[]>([]);
+  const [minyakList, setMinyakList] = useState<PenjualanMinyak[]>([]);
 
   const [activeMgmtSubTab, setActiveMgmtSubTab] = useState<'pic_relawan' | 'relawan_sppg' | 'pic_sekolah' | 'pic_kader' | 'pic_3b' | 'divisi' | 'sop' | 'evaluasi' | 'minyak'>('pic_relawan');
   const [activeAkuntansiSubTab, setActiveAkuntansiSubTab] = useState<'minyak' | 'payroll'>('minyak');
   const [picRelawanForm, setPicRelawanForm] = useState({ nama_pic: '', no_hp: '', divisi: '' });
-  const [relawanSPPGForm, setRelawanSPPGForm] = useState({ nama_relawan: '', divisi: '', no_hp: '', status: 'aktif' as 'aktif' | 'nonaktif', jenis_kelamin: 'L' as 'L' | 'P', jabatan: 'Relawan' as 'Relawan' | 'PIC' });
+  const [relawanSPPGForm, setRelawanSPPGForm] = useState({ nama_relawan: '', divisi: '', no_hp: '', status: 'aktif' as 'aktif' | 'nonaktif', jenis_kelamin: 'L' as 'L' | 'P', jabatan: 'Relawan' as 'Relawan' | 'PIC' | 'PIC Sekolah' | 'Kader 3B' });
   const [picSekolahForm, setPicSekolahForm] = useState({ nama_sekolah: '', nama_pic: '', no_hp: '', alamat: '' });
   const [picKaderForm, setPicKaderForm] = useState({ nama_kader: '', no_hp: '', area_tugas: '' });
   const [pic3BForm, setPic3BForm] = useState({ nama_3b: '', nama_pic: '', wilayah: '', no_hp: '' });
   const [divisiForm, setDivisiForm] = useState({ nama_divisi: '', nama_pic: '', jam_masuk: '' });
   const [sopForm, setSopForm] = useState({ divisi: '', judul: '', deskripsi: '', poin_penilaian: '' });
   const [evaluasiForm, setEvaluasiForm] = useState({ id_relawan: '', periode: '', skor_sop: 0, catatan: '' });
-  const [minyakForm, setMinyakForm] = useState({ tanggal: new Date().toISOString().split('T')[0], jumlah_liter: '', harga_per_liter: '', pengeluaran: '', pembeli: '', keterangan: '' });
-  const [minyakList, setMinyakList] = useState<PenjualanMinyak[]>([]);
+  const [minyakForm, setMinyakForm] = useState({ 
+    tanggal: getWIBDate(), 
+    jumlah_liter: '', 
+    harga_per_liter: '', 
+    pengeluaran: '', 
+    pembeli: '', 
+    keterangan: '' 
+  });
 
   const [editingMgmtId, setEditingMgmtId] = useState<string | null>(null);
   const [isSubmittingMgmt, setIsSubmittingMgmt] = useState(false);
@@ -862,9 +775,9 @@ function Dashboard() {
   const [selectedWaktuSholat, setSelectedWaktuSholat] = useState<'Subuh' | 'Dhuhur' | 'Ashar' | 'Maghrib' | 'Isya'>('Dhuhur');
   const [selectedWaktuSholatRekap, setSelectedWaktuSholatRekap] = useState<'Subuh' | 'Dhuhur' | 'Ashar' | 'Maghrib' | 'Isya'>('Dhuhur');
   const [selectedDivisiRekap, setSelectedDivisiRekap] = useState('');
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  const [payrollStartDate, setPayrollStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [payrollEndDate, setPayrollEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(getWIBDate());
+  const [payrollStartDate, setPayrollStartDate] = useState(getWIBDate());
+  const [payrollEndDate, setPayrollEndDate] = useState(getWIBDate());
   const [isSubmittingAbsensi, setIsSubmittingAbsensi] = useState(false);
   const [selectedRelawanIds, setSelectedRelawanIds] = useState<string[]>([]);
   const [isAbsensiLoaded, setIsAbsensiLoaded] = useState(false);
@@ -872,42 +785,128 @@ function Dashboard() {
   const isAbsensiInitialized = useRef(false);
   
   useEffect(() => {
-    setSelectedRelawanIds([]);
+    requestAnimationFrame(() => {
+      setSelectedRelawanIds([]);
+    });
   }, [selectedDivisiMasuk, selectedDivisiSholat, selectedDate, activeAbsensiSubTab]);
   
   useEffect(() => {
     if (userRole === 'pic_sekolah' || userRole === 'pic_3b' || userRole === 'kepala_sppg' || userRole === 'mitra_sppg') {
-      setActiveTab('monitoring');
+      requestAnimationFrame(() => {
+        setActiveTab('monitoring');
+      });
     } else if (userRole === 'akuntansi') {
-      setActiveTab('akuntansi');
-    } else if (userRole === 'distribusi_1' || userRole === 'distribusi_2') {
-      setActiveTab('loading');
+      requestAnimationFrame(() => {
+        setActiveTab('akuntansi');
+      });
+    } else if (userRole === 'distribusi') {
+      requestAnimationFrame(() => {
+        setActiveTab('loading');
+      });
     } else if (userRole === 'dapur') {
-      setActiveTab('pemorsian');
+      requestAnimationFrame(() => {
+        setActiveTab('pemorsian');
+      });
     } else if (userRole === 'gudang') {
-      setActiveTab('retur');
+      requestAnimationFrame(() => {
+        setActiveTab('retur');
+      });
     } else if (userRole === 'asisten_lapangan') {
-      setActiveTab('monitoring');
+      requestAnimationFrame(() => {
+        setActiveTab('monitoring');
+      });
     } else if (userRole === 'ahli_gizi') {
-      setActiveTab('gizi');
+      requestAnimationFrame(() => {
+        setActiveTab('gizi');
+      });
     } else if (userRole === 'pic_divisi') {
-      setActiveTab('absensi');
-      // Find the division for this PIC
-      const currentUserData = usersList.find(u => u.email.toLowerCase() === auth.currentUser?.email?.toLowerCase());
-      if (currentUserData && (currentUserData as any).divisi) {
-        const div = (currentUserData as any).divisi;
-        setSelectedDivisiMasuk(div);
-        setSelectedDivisiSholat(div);
-        setSelectedDivisiRekap(div);
-      }
+      requestAnimationFrame(() => {
+        setActiveTab('absensi');
+        // Find the division for this PIC
+        const currentUserData = usersList.find(u => u.email.toLowerCase() === auth.currentUser?.email?.toLowerCase());
+        if (currentUserData && (currentUserData as any).divisi) {
+          const div = (currentUserData as any).divisi;
+          setSelectedDivisiMasuk(div);
+          setSelectedDivisiSholat(div);
+          setSelectedDivisiRekap(div);
+        }
+      });
     }
   }, [userRole, usersList]);
+
+  // MIDNIGHT CLEANUP LOGIC
+  useEffect(() => {
+    if (userRole !== 'admin') return;
+
+    const performDailyCleanup = async () => {
+      const today = getWIBDate();
+      const cleanupDocRef = doc(db, 'system_settings', 'daily_cleanup');
+      
+      try {
+        const cleanupDoc = await getDoc(cleanupDocRef);
+        if (!cleanupDoc.exists() || cleanupDoc.data().lastCleanupDate !== today) {
+          console.log('[Cleanup] Starting daily data reset...');
+          
+          // 1. Reset realization in Pemorsian
+          const qPemorsian = query(collection(db, 'pemorsian'), limit(500));
+          const pemorsianSnap = await getDocs(qPemorsian);
+          
+          const batchPromises = pemorsianSnap.docs.map(async (d) => {
+            const data = d.data();
+            const updatedAt = data.updated_at || data.updatedAt;
+            let shouldReset = false;
+            
+            if (updatedAt) {
+              const lastUpdateDate = getWIBDate(updatedAt.toDate());
+              if (lastUpdateDate !== today) shouldReset = true;
+            } else {
+              shouldReset = true;
+            }
+
+            if (shouldReset) {
+              await updateDoc(d.ref, {
+                total_keseluruhan: 0,
+                total_selesai: 0,
+                sisa_total: 0,
+                realisasi_porsi_kecil: 0,
+                realisasi_tendik_kecil: 0,
+                realisasi_porsi_besar: 0,
+                realisasi_tendik_besar: 0,
+                realisasi_alergi_kecil: 0,
+                realisasi_alergi_besar: 0,
+                realisasi_balita: 0,
+                realisasi_bumil: 0,
+                realisasi_busui: 0,
+                realisasi_kader: 0,
+                status: 'BELUM MULAI',
+                updated_at: serverTimestamp()
+              });
+            }
+          });
+
+          await Promise.all(batchPromises);
+          await setDoc(cleanupDocRef, { lastCleanupDate: today });
+          console.log('[Cleanup] Daily data reset completed.');
+          toast.success('Sistem telah meriset data realisasi untuk hari baru.');
+        }
+      } catch (error: any) {
+        const isOffline = error.message?.includes('client is offline');
+        if (isOffline) {
+          console.warn('[Firestore] App in offline mode: skipping daily cleanup check.');
+          return;
+        }
+        console.error('[Cleanup Error]:', error);
+      }
+    };
+
+    performDailyCleanup();
+  }, [userRole]);
 
   // Users Management state
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserName, setNewUserName] = useState('');
   const [newUserDivisi, setNewUserDivisi] = useState('');
-  const [newUserRole, setNewUserRole] = useState<string>('distribusi_1');
+  const [newUserRole, setNewUserRole] = useState<string>('distribusi');
   const [isSubmittingUser, setIsSubmittingUser] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<Distribution | null>(null);
@@ -958,7 +957,19 @@ function Dashboard() {
 
     // Browser push notification
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(title, { body });
+      try {
+        // Use ServiceWorker if available (safer in some environments)
+        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.ready.then(registration => {
+            registration.showNotification(title, { body });
+          });
+        } else {
+          // Fallback to plain Notification if possible
+          new Notification(title, { body });
+        }
+      } catch (err) {
+        console.warn('Browser notification failed:', err);
+      }
     }
   };
 
@@ -989,7 +1000,7 @@ function Dashboard() {
 
     setIsUploading(true);
     try {
-      const storageRef = ref(storage, `menus/${new Date().toISOString().split('T')[0]}/${type}/${Date.now()}_${file.name}`);
+      const storageRef = ref(storage, `menus/${getWIBDate()}/${type}/${Date.now()}_${file.name}`);
       await uploadBytes(storageRef, file);
       const url = await getDownloadURL(storageRef);
       setPhotos(prev => [...prev, url]);
@@ -1021,7 +1032,7 @@ function Dashboard() {
 
     if (isAutoSave) setIsAutoSaving(true);
     
-    const today = new Date().toISOString().split('T')[0];
+    const today = getWIBDate();
     const menuRef = doc(db, 'menus', today);
     
     try {
@@ -1072,6 +1083,7 @@ function Dashboard() {
     let unsubscribes: (() => void)[] = [];
 
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      let currentRole: string | null = null;
       // Clean up previous listeners
       unsubscribes.forEach(u => u());
       unsubscribes = [];
@@ -1082,16 +1094,19 @@ function Dashboard() {
         return;
       }
 
-      // Fetch user role
-      let currentRole: string | null = null;
+      // Priority 1: Bootstrap Admin Email (Check before Firestore for resilience)
+      if (user.email?.toLowerCase() === 'mepeaninalsav@gmail.com') {
+        currentRole = 'admin';
+        setUserRole('admin');
+      }
+
+      // Fetch user role from Firestore
       try {
         const userDocRef = doc(db, 'users', user.email!.toLowerCase());
         const userDoc = await getDoc(userDocRef);
         
-        // Priority 1: Bootstrap Admin Email
+        // Priority 1: Bootstrap Admin Email - Sync with DB if needed
         if (user.email?.toLowerCase() === 'mepeaninalsav@gmail.com') {
-          currentRole = 'admin';
-          setUserRole('admin');
           // Update doc if it doesn't exist or has wrong role
           if (!userDoc.exists() || userDoc.data().role !== 'admin') {
             await setDoc(userDocRef, {
@@ -1108,18 +1123,32 @@ function Dashboard() {
           setUserRole(null);
           console.log(`[Firestore GET] User document not found, role set to null`);
         }
-      } catch (error) {
+      } catch (error: any) {
+        const isOffline = error.message?.includes('client is offline');
+        if (isOffline) {
+          console.warn('[Firestore] App in offline mode: fetching user role from cache if possible.');
+          // Even if offline, if we were already admin, keep it
+          if (currentRole === 'admin') return;
+        }
+        
         console.error('[Firestore GET Error] users:', error);
-        handleFirestoreError(error, OperationType.GET, `users/${user.email?.toLowerCase()}`);
+        // If we already set admin role, we don't need to throw here
+        if (currentRole !== 'admin') {
+          handleFirestoreError(error, OperationType.GET, `users/${user.email?.toLowerCase()}`);
+        }
       }
 
       // Start listeners
-      const startOfToday = new Date();
-      startOfToday.setHours(0, 0, 0, 0);
+      const dateObj = new Date(selectedDate);
+      const startOfDay = new Date(dateObj);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(dateObj);
+      endOfDay.setHours(23, 59, 59, 999);
 
       const q = query(
         collection(db, 'distributions'), 
-        where('createdAt', '>=', startOfToday),
+        where('createdAt', '>=', startOfDay),
+        where('createdAt', '<=', endOfDay),
         orderBy('createdAt', 'desc')
       );
       const unsubscribeDistributions = onSnapshot(q, (snapshot) => {
@@ -1136,19 +1165,24 @@ function Dashboard() {
               notifyUser('Daftar Loading Siap! 🍳', `Daftar loading untuk ${docData.sekolah} sudah tersedia dan siap dimuat.`);
             }
 
-            // 2. Notify drivers when a new route is assigned (Distribution task created)
-            if ((currentRole === 'distribusi_1' || currentRole === 'distribusi_2') && change.type === 'added' && docData.status === 'PEMORSIAN_SELESAI') {
-              notifyUser('Rute Baru Ditugaskan! 🚚', `Rute pengiriman ke ${docData.sekolah} telah ditugaskan kepada Anda.`);
+            // 2. Notify distribution team when food trays are ready for loading
+            const isDistributionTeam = ['distribusi', 'asisten_lapangan'].includes(currentRole || '');
+            if (isDistributionTeam) {
+              if (change.type === 'added' && docData.status === 'PEMORSIAN_SELESAI') {
+                notifyUser('Batch Baru Siap Muat! 🚚', `Batch untuk ${docData.sekolah} baru saja dibuat dan siap untuk proses loading.`);
+              } else if (change.type === 'modified' && docData.status === 'PEMORSIAN_SELESAI' && prevStatus && prevStatus !== 'PEMORSIAN_SELESAI') {
+                notifyUser('Status Batch Diperbarui! 🚚', `Batch untuk ${docData.sekolah} kini telah siap untuk proses loading.`);
+              }
             }
 
-            // 3. Notify supervisors when a discrepancy is reported in the return stage
+            // 3. Notify admin & supervisors when a return is completed
             const isSupervisor = ['admin', 'kepala_sppg', 'asisten_lapangan'].includes(currentRole || '');
             if (isSupervisor && change.type === 'modified' && docData.status === 'RETUR_SELESAI' && prevStatus !== 'RETUR_SELESAI') {
               const hasDiscrepancy = (docData.selisihKecil || 0) !== 0 || (docData.selisihBesar || 0) !== 0;
               if (hasDiscrepancy) {
                 notifyUser('Peringatan Selisih Retur! ⚠️', `Ditemukan selisih pada retur ${docData.sekolah}. Segera periksa detailnya.`);
               } else {
-                notifyUser('Laporan Retur Selesai ✅', `Data retur ${docData.sekolah} telah diintegrasikan.`);
+                notifyUser('Laporan Retur Selesai ✅', `Data retur ${docData.sekolah} telah berhasil diintegrasikan.`);
               }
             }
           }
@@ -1171,7 +1205,7 @@ function Dashboard() {
       });
       unsubscribes.push(unsubscribeDistributions);
 
-      const menuQuery = query(collection(db, 'menus'), orderBy('date', 'desc'));
+      const menuQuery = query(collection(db, 'menus'), orderBy('date', 'desc'), limit(31));
       const unsubscribeMenus = onSnapshot(menuQuery, (snapshot) => {
         const menuData: Menu[] = [];
         snapshot.forEach((doc) => {
@@ -1179,7 +1213,7 @@ function Dashboard() {
         });
         setMenus(menuData);
         
-        const today = new Date().toISOString().split('T')[0];
+        const today = getWIBDate();
         const todayMenu = menuData.find(m => m.date === today);
         setCurrentMenu(todayMenu || null);
         if (todayMenu) {
@@ -1208,7 +1242,7 @@ function Dashboard() {
       });
       unsubscribes.push(unsubscribeMenus);
 
-      const templatesQuery = query(collection(db, 'menuTemplates'), orderBy('createdAt', 'desc'));
+      const templatesQuery = query(collection(db, 'menuTemplates'), orderBy('createdAt', 'desc'), limit(50));
       const unsubscribeTemplates = onSnapshot(templatesQuery, (snapshot) => {
         const templateData: MenuTemplate[] = [];
         snapshot.forEach((doc) => {
@@ -1254,20 +1288,13 @@ function Dashboard() {
       }, (error) => handleFirestoreError(error, OperationType.LIST, 'evaluasi_kinerja'));
       unsubscribes.push(unsubscribeEvaluasi);
 
-      // Fetch Penjualan Minyak
-      const unsubscribeMinyak = onSnapshot(query(collection(db, 'penjualan_minyak'), orderBy('tanggal', 'desc')), (snapshot) => {
-        const data: PenjualanMinyak[] = [];
-        snapshot.forEach((doc) => data.push({ id: doc.id, ...doc.data() } as PenjualanMinyak));
-        setMinyakList(data);
-      }, (error) => handleFirestoreError(error, OperationType.LIST, 'penjualan_minyak'));
-      unsubscribes.push(unsubscribeMinyak);
     });
     
     return () => {
       unsubscribeAuth();
       unsubscribes.forEach(u => u());
     };
-  }, []);
+  }, [selectedDate, auth.currentUser]);
 
   useEffect(() => {
     if (!auth.currentUser || activeTab !== 'gizi') return;
@@ -1309,7 +1336,7 @@ function Dashboard() {
         usersData.push({ 
           id: doc.id, 
           email: data.email || doc.id, 
-          role: data.role || 'distribusi_1',
+          role: data.role || 'distribusi',
           name: data.name || ''
         } as {id: string, email: string, role: string, name?: string});
       });
@@ -1377,34 +1404,74 @@ function Dashboard() {
       setDivisiList(data);
     }, (error) => handleFirestoreError(error, OperationType.LIST, 'divisi'));
 
-    // Fetch Absensi Masuk
-    const unsubscribeAbsensiMasuk = onSnapshot(collection(db, 'absensi_masuk'), (snapshot) => {
+    // Fetch Absensi Masuk (Optimized to selectedDate)
+    const qAbsensiMasuk = query(
+      collection(db, 'absensi_masuk'),
+      where('tanggal', '==', selectedDate)
+    );
+    const unsubscribeAbsensiMasuk = onSnapshot(qAbsensiMasuk, (snapshot) => {
       const data: AbsensiMasuk[] = [];
       snapshot.forEach((doc) => data.push({ id: doc.id, ...doc.data() } as AbsensiMasuk));
       setAbsensiMasukList(data);
       setIsAbsensiLoaded(true);
     }, (error) => handleFirestoreError(error, OperationType.LIST, 'absensi_masuk'));
 
-    // Fetch Absensi Sholat
-    const unsubscribeAbsensiSholat = onSnapshot(collection(db, 'absensi_sholat'), (snapshot) => {
+    // Fetch Absensi Sholat (Optimized to selectedDate)
+    const qAbsensiSholat = query(
+      collection(db, 'absensi_sholat'),
+      where('tanggal', '==', selectedDate)
+    );
+    const unsubscribeAbsensiSholat = onSnapshot(qAbsensiSholat, (snapshot) => {
       const data: AbsensiSholat[] = [];
       snapshot.forEach((doc) => data.push({ id: doc.id, ...doc.data() } as AbsensiSholat));
       setAbsensiSholatList(data);
     }, (error) => handleFirestoreError(error, OperationType.LIST, 'absensi_sholat'));
 
-    // Fetch Pemorsian
-    const unsubscribePemorsian = onSnapshot(collection(db, 'pemorsian'), (snapshot) => {
+    // Fetch Pemorsian (Optimized by limit or date if possible, here using limit for overview)
+    const qPemorsian = query(collection(db, 'pemorsian'), limit(300));
+    const unsubscribePemorsian = onSnapshot(qPemorsian, (snapshot) => {
       const data: any[] = [];
       snapshot.forEach((doc) => data.push({ id: doc.id, ...doc.data() }));
       setPemorsianList(data);
     }, (error) => handleFirestoreError(error, OperationType.LIST, 'pemorsian'));
 
-    // Fetch Asisten Lapangan
-    const unsubscribeAsistenLapangan = onSnapshot(collection(db, 'asisten_lapangan'), (snapshot) => {
+    // Fetch Asisten Lapangan (Filtered by selectedDate)
+    const qAsisten = query(
+      collection(db, 'asisten_lapangan'), 
+      where('tanggal', '==', selectedDate),
+      orderBy('created_at', 'desc'), 
+      limit(200)
+    );
+    const unsubscribeAsistenLapangan = onSnapshot(qAsisten, (snapshot) => {
       const data: any[] = [];
       snapshot.forEach((doc) => data.push({ id: doc.id, ...doc.data() }));
       setAsistenLapanganList(data);
-    }, (error) => handleFirestoreError(error, OperationType.LIST, 'asisten_lapangan'));
+    }, (error) => {
+      console.error('[Firestore LIST Error] asisten_lapangan:', error);
+      // Fallback for indexing issues or missing data
+      if (error.message.includes('requires an index')) {
+        const fallbackQ = query(collection(db, 'asisten_lapangan'), orderBy('created_at', 'desc'), limit(200));
+        getDocs(fallbackQ).then(snap => {
+          const fetchedData = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
+          setAsistenLapanganList(fetchedData.filter(d => !d.tanggal || d.tanggal === selectedDate));
+        });
+      }
+    });
+
+    // Fetch Tertinggal (Distributions that have missing trays)
+    const qTertinggal = query(collection(db, 'distributions'), where('isTertinggal', '==', true));
+    const unsubscribeTertinggal = onSnapshot(qTertinggal, (snapshot) => {
+      const data: Distribution[] = [];
+      snapshot.forEach((doc) => data.push({ id: doc.id, ...doc.data() } as Distribution));
+      setTertinggalList(data);
+    }, (error) => handleFirestoreError(error, OperationType.LIST, 'distributions_tertinggal'));
+
+    // Fetch Penjualan Minyak
+    const unsubscribeMinyak = onSnapshot(query(collection(db, 'penjualan_minyak'), orderBy('tanggal', 'desc'), limit(100)), (snapshot) => {
+      const data: PenjualanMinyak[] = [];
+      snapshot.forEach((doc) => data.push({ id: doc.id, ...doc.data() } as PenjualanMinyak));
+      setMinyakList(data);
+    }, (error) => handleFirestoreError(error, OperationType.LIST, 'penjualan_minyak'));
 
     return () => {
       unsubscribePICRelawan();
@@ -1416,8 +1483,10 @@ function Dashboard() {
       unsubscribeAbsensiSholat();
       unsubscribePemorsian();
       unsubscribeAsistenLapangan();
+      unsubscribeTertinggal();
+      unsubscribeMinyak();
     };
-  }, []);
+  }, [selectedDate, auth.currentUser]);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(doc(db, 'settings', 'pemorsian_time'), (docSnap) => {
@@ -1425,12 +1494,85 @@ function Dashboard() {
         const data = docSnap.data();
         if (data.startTime) setPemorsianStartTime(data.startTime);
         if (data.endTime) setPemorsianEndTime(data.endTime);
+        if (data.distribusiWhatsApp) setDistribusiWhatsApp(data.distribusiWhatsApp);
+        if (data.kepalaSppgWhatsApp) setKepalaSppgWhatsApp(data.kepalaSppgWhatsApp);
+        if (data.operationalDays) setOperationalDays(data.operationalDays);
+        if (data.fridayBonusPIC !== undefined) setIncentiveConfig(prev => ({ ...prev, fridayBonusPIC: data.fridayBonusPIC }));
+        if (data.fridayBonusRelawan !== undefined) setIncentiveConfig(prev => ({ ...prev, fridayBonusRelawan: data.fridayBonusRelawan }));
       }
     }, (error) => {
       console.error('[Firestore GET Error] settings/pemorsian_time:', error);
     });
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const unsubscribe = onSnapshot(doc(db, 'settings', 'incentive_config'), (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        setIncentiveConfig(prev => ({
+          ...prev,
+          ...data,
+          tier1: { ...prev.tier1, ...(data.tier1 || {}) },
+          tier2: { ...prev.tier2, ...(data.tier2 || {}) },
+          tier3: { ...prev.tier3, ...(data.tier3 || {}) },
+          tier4: { ...prev.tier4, ...(data.tier4 || {}) },
+          foodtrayRate: data.foodtrayRate ?? prev.foodtrayRate,
+          fridayBonusPIC: data.fridayBonusPIC ?? prev.fridayBonusPIC,
+          fridayBonusRelawan: data.fridayBonusRelawan ?? prev.fridayBonusRelawan
+        }));
+      }
+    }, (error) => {
+      console.error('[Firestore GET Error] settings/incentive_config:', error);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!payrollStartDate || !payrollEndDate) return;
+    
+    const start = new Date(payrollStartDate);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(payrollEndDate);
+    end.setHours(23, 59, 59, 999);
+
+    const q = query(
+      collection(db, 'distributions'),
+      where('createdAt', '>=', start),
+      where('createdAt', '<=', end)
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const data: Distribution[] = [];
+      snapshot.forEach(doc => {
+        data.push({ id: doc.id, ...doc.data() } as Distribution);
+      });
+      setDistributionsForPeriod(data);
+    }, (error) => {
+      console.error('Error fetching period distributions:', error);
+    });
+
+    const qAbsensi = query(
+      collection(db, 'absensi_masuk'),
+      where('tanggal', '>=', payrollStartDate),
+      where('tanggal', '<=', payrollEndDate)
+    );
+
+    const unsubscribeAbsensi = onSnapshot(qAbsensi, (snapshot) => {
+      const data: AbsensiMasuk[] = [];
+      snapshot.forEach(doc => {
+        data.push({ id: doc.id, ...doc.data() } as AbsensiMasuk);
+      });
+      setAbsensiMasukForPeriod(data);
+    }, (error) => {
+      console.error('Error fetching period attendance:', error);
+    });
+
+    return () => {
+      unsubscribe();
+      unsubscribeAbsensi();
+    };
+  }, [payrollStartDate, payrollEndDate]);
 
   useEffect(() => {
     if (!['admin', 'asisten_lapangan', 'ahli_gizi', 'kepala_sppg', 'mitra_sppg', 'pic_sekolah'].includes(userRole as string)) return;
@@ -1483,7 +1625,7 @@ function Dashboard() {
     }
 
     if (isAbsensiLoaded) {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getWIBDate();
       const newLateEntries = absensiMasukList.filter(a => 
         a.tanggal === today && 
         a.status === 'terlambat' && 
@@ -1525,7 +1667,7 @@ function Dashboard() {
       setNewUserEmail('');
       setNewUserName('');
       setNewUserDivisi('');
-      setNewUserRole('distribusi_1');
+      setNewUserRole('distribusi');
       setEditingUserId(null);
     } catch (error) {
       console.error('[Firestore WRITE Error] users:', error);
@@ -1603,10 +1745,43 @@ function Dashboard() {
     }
   };
 
+  const calculateDailyIncentive = (beneficiaries: number, foodtrayCount?: number) => {
+    if (beneficiaries === 0) return 0;
+    
+    // If foodtrayCount is provided and positive, use it for calculation
+    if (foodtrayCount && foodtrayCount > 0) {
+      return foodtrayCount * (incentiveConfig.foodtrayRate || 0);
+    }
+
+    if (beneficiaries < incentiveConfig.tier1.max) return incentiveConfig.tier1.rate;
+    if (beneficiaries <= incentiveConfig.tier2.max) return incentiveConfig.tier2.rate;
+    if (beneficiaries <= incentiveConfig.tier3.max) return incentiveConfig.tier3.rate;
+    return incentiveConfig.tier4.rate;
+  };
+
+  const handleSaveIncentiveConfig = async () => {
+    setIsSavingIncentive(true);
+    try {
+      await setDoc(doc(db, 'settings', 'incentive_config'), incentiveConfig);
+      toast.success('Pengaturan insentif berhasil disimpan');
+    } catch (error) {
+      console.error('Error saving incentive config:', error);
+      toast.error('Gagal menyimpan pengaturan insentif');
+    } finally {
+      setIsSavingIncentive(false);
+    }
+  };
+
   const sharePayrollWhatsApp = (data: any[]) => {
     const total = data.reduce((acc, r) => acc + r.total, 0);
     const details = data
-      .map(r => `- ${r.nama}: Rp ${r.total.toLocaleString('id-ID')} (${r.days} hari)`)
+      .map(r => {
+        let line = `- ${r.nama}: Rp ${r.total.toLocaleString('id-ID')} (${r.days} hari)`;
+        if (r.incentive > 0) {
+          line += ` [Inc: Rp ${r.incentive.toLocaleString('id-ID')}]`;
+        }
+        return line;
+      })
       .join('\n');
 
     const text = `*LAPORAN PAYROLL RELAWAN SPPG PURWOREJO 4*\n` +
@@ -1621,21 +1796,21 @@ function Dashboard() {
   };
 
   const downloadPayrollExcel = (data: any[]) => {
-    const headers = ['Nama Relawan', 'Jabatan', 'Hari Kerja', 'Rate/Hari', 'Total Payroll'];
-    const rows = data.map(r => [
-      r.nama,
-      r.jabatan,
-      r.days,
-      r.rate,
-      r.total
-    ]);
+    const headers = ['Nama Relawan', 'Jabatan', 'Hari Kerja', 'Rate Harian', 'Total Rate (Inc. Bonus)', 'Total Insentif', 'Grand Total'];
+    const rows = data.map(r => ({
+      'Nama Relawan': r.nama,
+      'Jabatan': r.jabatan,
+      'Hari Kerja': r.days,
+      'Rate Harian': r.rate,
+      'Total Rate (Inc. Bonus)': r.total - r.incentive,
+      'Total Insentif': r.incentive,
+      'Grand Total': r.total
+    }));
 
-    const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `Payroll_SPPG_PURWOREJO_4_${payrollStartDate}_${payrollEndDate}.csv`;
-    link.click();
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Payroll');
+    XLSX.writeFile(workbook, `Payroll_SPPG_PURWOREJO_4_${payrollStartDate}_${payrollEndDate}.xlsx`);
   };
 
   const downloadPayrollPDF = async () => {
@@ -1659,6 +1834,12 @@ function Dashboard() {
   };
 
   // PIC & Relawan Management Functions
+  const getIndonesianDay = (dateStr: string) => {
+    const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const date = new Date(dateStr);
+    return days[date.getDay()];
+  };
+
   const generateAutoId = (prefix: string, list: any[]) => {
     if (list.length === 0) return `${prefix}-0001`;
     
@@ -1690,7 +1871,7 @@ function Dashboard() {
     setDivisiForm({ nama_divisi: '', nama_pic: '', jam_masuk: '' });
     setSopForm({ divisi: '', judul: '', deskripsi: '', poin_penilaian: '' });
     setEvaluasiForm({ id_relawan: '', periode: '', skor_sop: 0, catatan: '' });
-    setMinyakForm({ tanggal: new Date().toISOString().split('T')[0], jumlah_liter: '', harga_per_liter: '', pengeluaran: '', pembeli: '', keterangan: '' });
+    setMinyakForm({ tanggal: getWIBDate(), jumlah_liter: '', harga_per_liter: '', pengeluaran: '', pembeli: '', keterangan: '' });
   };
 
   const handleMgmtSubmit = async (e: React.FormEvent) => {
@@ -1768,16 +1949,11 @@ function Dashboard() {
       const relawan = relawanSPPGList.find(r => r.id === evaluasiForm.id_relawan);
       if (!relawan) return;
 
-      // Calculate attendance score for the period
-      // For simplicity, let's say we look at the last 30 days if period is not specific
-      // Or we can just use the manual input for now as requested "evaluasi kinerja relawan"
-      // But let's try to calculate attendance score
       const relawanAbsensi = absensiMasukList.filter(a => a.id_relawan === relawan.id);
       const totalHadir = relawanAbsensi.filter(a => a.status === 'hadir').length;
       const totalTerlambat = relawanAbsensi.filter(a => a.status === 'terlambat').length;
       const totalAlpha = relawanAbsensi.filter(a => a.status === 'alpha').length;
       
-      // Basic scoring: Hadir=100, Terlambat=70, Alpha=0
       const scoreKehadiran = relawanAbsensi.length > 0 
         ? ((totalHadir * 100) + (totalTerlambat * 70)) / (totalHadir + totalTerlambat + totalAlpha)
         : 0;
@@ -1792,27 +1968,19 @@ function Dashboard() {
       };
       prefix = 'EV';
       currentList = evaluasiList;
-    } else if (activeMgmtSubTab === 'minyak' || (activeTab === 'akuntansi' && activeAkuntansiSubTab === 'minyak')) {
-      if (!minyakForm.tanggal || !minyakForm.jumlah_liter || !minyakForm.harga_per_liter || minyakForm.pengeluaran === '') {
-        toast.error('Harap isi semua kolom wajib');
+    } else if (activeMgmtSubTab === 'minyak') {
+      if (!minyakForm.tanggal || !minyakForm.jumlah_liter || !minyakForm.harga_per_liter || !minyakForm.pembeli) {
+        toast.error('Harap isi kolom wajib');
         return;
       }
       collectionName = 'penjualan_minyak';
-      const liter = parseFloat(minyakForm.jumlah_liter);
-      const harga = parseFloat(minyakForm.harga_per_liter);
-      const pengeluaran = parseFloat(minyakForm.pengeluaran);
-      const total = liter * harga;
-      
-      formData = {
+      formData = { 
         ...minyakForm,
-        jumlah_liter: liter,
-        harga_per_liter: harga,
-        pengeluaran: pengeluaran,
-        total_penjualan: total,
-        hasil_bersih: total - pengeluaran,
-        petugas_uid: auth.currentUser?.uid
+        jumlah_liter: parseFloat(minyakForm.jumlah_liter) || 0,
+        harga_per_liter: parseInt(minyakForm.harga_per_liter) || 0,
+        pengeluaran: parseInt(minyakForm.pengeluaran) || 0
       };
-      prefix = 'PM';
+      prefix = 'OIL';
       currentList = minyakList;
     }
 
@@ -1887,7 +2055,7 @@ function Dashboard() {
       });
     } else if (activeMgmtSubTab === 'minyak') {
       setMinyakForm({
-        tanggal: item.tanggal || new Date().toISOString().split('T')[0],
+        tanggal: item.tanggal || getWIBDate(),
         jumlah_liter: item.jumlah_liter?.toString() || '',
         harga_per_liter: item.harga_per_liter?.toString() || '',
         pengeluaran: item.pengeluaran?.toString() || '',
@@ -1909,7 +2077,6 @@ function Dashboard() {
     else if (activeMgmtSubTab === 'divisi') collectionName = 'divisi';
     else if (activeMgmtSubTab === 'sop') collectionName = 'sop';
     else if (activeMgmtSubTab === 'evaluasi') collectionName = 'evaluasi_kinerja';
-    else if (activeMgmtSubTab === 'minyak' || (activeTab === 'akuntansi' && activeAkuntansiSubTab === 'minyak')) collectionName = 'penjualan_minyak';
 
     try {
       await deleteDoc(doc(db, collectionName, id));
@@ -1922,14 +2089,14 @@ function Dashboard() {
   };
 
   // Absensi Functions
-  const inputAbsensiMasuk = async (relawan: RelawanSPPG, status: 'hadir' | 'terlambat' | 'alpha' | 'izin', keterangan: string = '', pelanggaran: string = '', customTime?: string) => {
+  const inputAbsensiMasuk = async (relawan: RelawanSPPG, status: 'hadir' | 'terlambat' | 'alpha' | 'izin', keterangan: string = '', pelanggaran: string = '', customTime?: string, isBulk: boolean = false) => {
     if (customTime && !/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(customTime)) {
       toast.error('Format jam tidak valid (HH:mm)');
       return;
     }
     if (!auth.currentUser) return;
     
-    const today = new Date().toISOString().split('T')[0];
+    const today = getWIBDate();
     const existing = absensiMasukList.find(a => a.id_relawan === relawan.id && a.tanggal === today);
     
     if (existing) {
@@ -1939,7 +2106,7 @@ function Dashboard() {
 
     setIsSubmittingAbsensi(true);
     try {
-      const now = new Date();
+      const now = getWIBNow();
       if (customTime) {
         const [h, m] = customTime.split(':').map(Number);
         now.setHours(h, m, 0, 0);
@@ -1947,7 +2114,7 @@ function Dashboard() {
 
       const divData = divisiList.find(d => d.nama_divisi === relawan.divisi);
       
-      let jamMasukStandard = new Date();
+      let jamMasukStandard = getWIBNow();
       jamMasukStandard.setHours(7, 0, 0, 0); // Default
 
       if (divData && divData.jam_masuk) {
@@ -1960,7 +2127,7 @@ function Dashboard() {
           
           shifts.forEach(s => {
             const [h, m] = s.split(':').map(Number);
-            const shiftDate = new Date();
+            const shiftDate = getWIBNow();
             shiftDate.setHours(h, m, 0, 0);
             
             // Handle shifts around midnight (e.g. 24:00 or 00:00)
@@ -1989,17 +2156,22 @@ function Dashboard() {
         if (keterlambatan < 0) keterlambatan = 0;
       }
 
+      // Check for strict violations to trigger notifications
+      const isSeverelyLate = keterlambatan > 15;
+      const hasSopViolation = Boolean(pelanggaran);
+
       const newId = generateAutoId('ABS', absensiMasukList);
       const currentUserData = usersList.find(u => u.email.toLowerCase() === auth.currentUser?.email?.toLowerCase());
       
       await setDoc(doc(db, 'absensi_masuk', newId), {
         id: newId,
         tanggal: today,
+        tanggal_masuk: today,
         id_relawan: relawan.id,
         nama_relawan: relawan.nama_relawan,
         divisi: relawan.divisi,
         nama_pic_input: currentUserData?.name || auth.currentUser.email,
-        jam_masuk: customTime ? now : serverTimestamp(),
+        jam_masuk: serverTimestamp(),
         status: finalStatus,
         keterlambatan_menit: keterlambatan,
         keterangan: keterangan,
@@ -2013,27 +2185,34 @@ function Dashboard() {
         toast.success(`Absensi ${relawan.nama_relawan} berhasil disimpan sebagai Terlambat (${keterlambatan} menit)`);
       }
 
+      // Trigger severity notifications
+      if (isSeverelyLate && hasSopViolation) {
+        toast.error(`Peringatan: ${relawan.nama_relawan} terlambat parah (${keterlambatan} menit) dan MELANGGAR SOP!`, { duration: 8000 });
+      } else if (isSeverelyLate) {
+        toast.warning(`Perhatian: ${relawan.nama_relawan} terlambat >15 menit (${keterlambatan} menit).`, { duration: 6000 });
+      } else if (hasSopViolation) {
+        toast.error(`Peringatan: ${relawan.nama_relawan} memiliki pelanggaran SOP!`, { duration: 6000 });
+      }
+
       // Share to WhatsApp
-      const jamStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      const jamStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
       const waText = `*NOTIFIKASI ABSENSI MASUK SPPG*\n\n` +
                      `Nama: *${relawan.nama_relawan}*\n` +
-                     `Divisi: ${relawan.divisi}\n` +
+                     `Divisi: *${relawan.divisi}*\n` +
                      `Tanggal: ${today}\n` +
                      `Jam: ${jamStr}\n` +
                      `Status: *${finalStatus.toUpperCase()}*\n` +
                      (keterlambatan > 0 ? `Keterlambatan: ${keterlambatan} menit\n` : '') +
+                     (pelanggaran ? `Pelanggaran SOP: ${pelanggaran}\n` : '') +
                      (keterangan ? `Keterangan: ${keterangan}\n` : '') +
                      `\n_Sistem Absensi SPPG Purworejo 4_`;
       
       const waUrl = `https://wa.me/?text=${encodeURIComponent(waText)}`;
       
-      toast.info('Bagikan ke WhatsApp?', {
-        action: {
-          label: 'Share WA',
-          onClick: () => window.open(waUrl, '_blank')
-        },
-        duration: 10000
-      });
+      if (!isBulk) {
+        window.open(waUrl, '_blank');
+        toast.info('Meluncur ke WhatsApp...');
+      }
     } catch (error) {
       console.error('[Firestore WRITE Error] absensi_masuk:', error);
       toast.error('Gagal menyimpan absensi');
@@ -2046,7 +2225,7 @@ function Dashboard() {
   const bulkInputAbsensiMasuk = (status: 'hadir' | 'terlambat' | 'alpha' | 'izin') => {
     if (!auth.currentUser) return;
     
-    const today = new Date().toISOString().split('T')[0];
+    const today = getWIBDate();
     let filteredRelawan = relawanSPPGList.filter(r => 
       r.status === 'aktif' && 
       (!selectedDivisiMasuk || r.divisi === selectedDivisiMasuk) &&
@@ -2070,7 +2249,7 @@ function Dashboard() {
     const { status, type, waktu_sholat } = bulkPromptModal;
     setBulkPromptModal({ ...bulkPromptModal, isOpen: false });
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = getWIBDate();
     let filteredRelawan = relawanSPPGList.filter(r => 
       r.status === 'aktif' && 
       (type === 'masuk' ? (!selectedDivisiMasuk || r.divisi === selectedDivisiMasuk) : (!selectedDivisiSholat || r.divisi === selectedDivisiSholat)) &&
@@ -2092,12 +2271,12 @@ function Dashboard() {
         const bulkSop = (document.getElementById('bulk-sop-input') as HTMLInputElement)?.value || '';
         for (const relawan of filteredRelawan) {
           const individualSop = (document.getElementById(`sop-${relawan.id}`) as HTMLSelectElement)?.value || bulkSop;
-          await inputAbsensiMasuk(relawan, status, status === 'izin' || status === 'alpha' ? value : '', individualSop, status === 'terlambat' ? value : undefined);
+          await inputAbsensiMasuk(relawan, status, status === 'izin' || status === 'alpha' ? value : '', individualSop, status === 'terlambat' ? value : undefined, true);
           successCount++;
         }
       } else {
         for (const relawan of filteredRelawan) {
-          await inputAbsensiSholat(relawan, status as any, waktu_sholat, status === 'Berhalangan' ? value : '');
+          await inputAbsensiSholat(relawan, status as any, waktu_sholat, status === 'Berhalangan' ? value : '', true);
           successCount++;
         }
       }
@@ -2206,28 +2385,38 @@ function Dashboard() {
 
   const downloadSholatExcel = () => {
     const today = selectedDate;
-    const headers = ['Nama Relawan', 'Divisi', 'JK', 'Status Sholat', 'Waktu Input', 'PIC Input', 'Keterangan'];
-    const rows = relawanSPPGList
+    const data = relawanSPPGList
       .filter(r => r.status === 'aktif' && (!selectedDivisiRekap || r.divisi === selectedDivisiRekap))
-      .map(r => {
+      .map((r, index) => {
         const abs = absensiSholatList.find(a => a.id_relawan === r.id && a.tanggal === today);
-        return [
-          r.nama_relawan,
-          r.divisi,
-          r.jenis_kelamin,
-          abs ? abs.status_sholat : 'Belum Absen',
-          abs?.waktu_input?.toDate ? abs.waktu_input.toDate().toLocaleString('id-ID') : '-',
-          abs?.nama_pic_input || '-',
-          abs?.keterangan || '-'
-        ];
+        return {
+          'No': index + 1,
+          'Nama Relawan': r.nama_relawan,
+          'Divisi': r.divisi,
+          'JK': r.jenis_kelamin,
+          'Status Sholat': abs ? abs.status_sholat : 'Belum Absen',
+          'Waktu Input': abs?.waktu_input?.toDate ? abs.waktu_input.toDate().toLocaleString('id-ID') : '-',
+          'PIC Input': abs?.nama_pic_input || '-',
+          'Keterangan': abs?.keterangan || '-'
+        };
       });
 
-    const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `Rekap_Sholat_${today}.csv`;
-    link.click();
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Absensi Sholat');
+    
+    // Add header info
+    XLSX.utils.sheet_add_aoa(worksheet, [
+      [`REKAP ABSENSI SHOLAT SPPG PURWOREJO 4 - ${today}`],
+      [`Divisi: ${selectedDivisiRekap || 'Semua Divisi'}`],
+      []
+    ], { origin: 'A1' });
+    
+    const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
+    range.s.r = 3; 
+    worksheet['!ref'] = XLSX.utils.encode_range(range);
+
+    XLSX.writeFile(workbook, `Rekap_Sholat_${today}.xlsx`);
   };
 
   const downloadSholatPDF = async () => {
@@ -2251,28 +2440,40 @@ function Dashboard() {
 
   const downloadAbsensiExcel = () => {
     const today = selectedDate;
-    const headers = ['Nama Relawan', 'Divisi', 'Status Masuk', 'Terlambat (Menit)', 'Pelanggaran SOP', 'PIC Input', 'Keterangan'];
-    const rows = relawanSPPGList
+    const data = relawanSPPGList
       .filter(r => r.status === 'aktif' && (!selectedDivisiRekap || r.divisi === selectedDivisiRekap))
-      .map(r => {
+      .map((r, index) => {
         const abs = absensiMasukList.find(a => a.id_relawan === r.id && a.tanggal === today);
-        return [
-          r.nama_relawan,
-          r.divisi,
-          abs ? abs.status.toUpperCase() : 'ALPHA',
-          abs?.keterlambatan_menit || 0,
-          abs?.pelanggaran_sop || '-',
-          abs?.nama_pic_input || '-',
-          abs?.keterangan || '-'
-        ];
+        return {
+          'No': index + 1,
+          'Nama Relawan': r.nama_relawan,
+          'Divisi': r.divisi,
+          'Status Masuk': abs ? abs.status.toUpperCase() : 'ALPHA',
+          'Jam Masuk': abs?.jam_masuk ? new Date(abs.jam_masuk.seconds * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-',
+          'Terlambat (Menit)': abs?.keterlambatan_menit || 0,
+          'Pelanggaran SOP': abs?.pelanggaran_sop || '-',
+          'PIC Input': abs?.nama_pic_input || '-',
+          'Keterangan': abs?.keterangan || '-'
+        };
       });
 
-    const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `Rekap_Absensi_${today}.csv`;
-    link.click();
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Absensi');
+    
+    // Add header info
+    XLSX.utils.sheet_add_aoa(worksheet, [
+      [`REKAP ABSENSI HARIAN SPPG PURWOREJO 4 - ${today}`],
+      [`Divisi: ${selectedDivisiRekap || 'Semua Divisi'}`],
+      []
+    ], { origin: 'A1' });
+    
+    // Shift data down to make room for headers
+    const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
+    range.s.r = 3; 
+    worksheet['!ref'] = XLSX.utils.encode_range(range);
+
+    XLSX.writeFile(workbook, `Rekap_Absensi_${today}.xlsx`);
   };
 
   const downloadAbsensiPDF = async () => {
@@ -2341,10 +2542,10 @@ function Dashboard() {
     }
   };
 
-  const inputAbsensiSholat = async (relawan: RelawanSPPG, status: 'Sholat Berjamaah' | 'Sholat Sendiri' | 'Tidak Sholat' | 'Berhalangan', waktuSholat: 'Subuh' | 'Dhuhur' | 'Ashar' | 'Maghrib' | 'Isya', keterangan: string = '') => {
+  const inputAbsensiSholat = async (relawan: RelawanSPPG, status: 'Sholat Berjamaah' | 'Sholat Sendiri' | 'Tidak Sholat' | 'Berhalangan', waktuSholat: 'Subuh' | 'Dhuhur' | 'Ashar' | 'Maghrib' | 'Isya', keterangan: string = '', isBulk: boolean = false) => {
     if (!auth.currentUser) return;
     
-    const today = new Date().toISOString().split('T')[0];
+    const today = getWIBDate();
     const existing = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === today && a.waktu_sholat === waktuSholat);
     
     if (existing) {
@@ -2380,23 +2581,24 @@ function Dashboard() {
       toast.success(`Absensi sholat ${waktuSholat} ${relawan.nama_relawan} berhasil disimpan`);
 
       // Share to WhatsApp
+      const now = getWIBNow();
+      const jamStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
       const waText = `*NOTIFIKASI ABSENSI SHOLAT SPPG*\n\n` +
                      `Nama: *${relawan.nama_relawan}*\n` +
-                     `Divisi: ${relawan.divisi}\n` +
+                     `Divisi: *${relawan.divisi}*\n` +
                      `Waktu Sholat: *${waktuSholat}*\n` +
                      `Status: *${status}*\n` +
+                     `Tanggal: ${today}\n` +
+                     `Jam: ${jamStr}\n` +
                      (keterangan ? `Keterangan: ${keterangan}\n` : '') +
                      `\n_Sistem Absensi SPPG Purworejo 4_`;
       
       const waUrl = `https://wa.me/?text=${encodeURIComponent(waText)}`;
       
-      toast.info('Bagikan ke WhatsApp?', {
-        action: {
-          label: 'Share WA',
-          onClick: () => window.open(waUrl, '_blank')
-        },
-        duration: 10000
-      });
+      if (!isBulk) {
+        window.open(waUrl, '_blank');
+        toast.info('Meluncur ke WhatsApp...');
+      }
     } catch (error) {
       console.error('[Firestore WRITE Error] absensi_sholat:', error);
       toast.error('Gagal menyimpan absensi sholat');
@@ -2439,8 +2641,8 @@ function Dashboard() {
     }
   };
 
-  const handleExportAbsensiMasukCSV = () => {
-    const filteredData = relawanSPPGList
+  const handleExportAbsensiMasukExcel = () => {
+    const data = relawanSPPGList
       .filter(r => r.status === 'aktif' && (!selectedDivisiMasuk || r.divisi === selectedDivisiMasuk))
       .map((relawan, index) => {
         const absensi = absensiMasukList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate);
@@ -2454,15 +2656,10 @@ function Dashboard() {
         };
       });
 
-    const csvContent = Papa.unparse(filteredData);
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', `Absensi_Masuk_${selectedDate}${selectedDivisiMasuk ? `_${selectedDivisiMasuk}` : ''}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Absensi Masuk');
+    XLSX.writeFile(workbook, `Absensi_Masuk_${selectedDate}${selectedDivisiMasuk ? `_${selectedDivisiMasuk}` : ''}.xlsx`);
   };
 
   const handleExportAbsensiMasukPDF = () => {
@@ -2486,7 +2683,7 @@ function Dashboard() {
         ];
       });
 
-    (doc as any).autoTable({
+    autoTable(doc, {
       startY: selectedDivisiMasuk ? 28 : 22,
       head: [['No', 'Nama Relawan', 'Divisi', 'Jam Masuk', 'Status', 'Keterangan']],
       body: tableData,
@@ -2495,8 +2692,8 @@ function Dashboard() {
     doc.save(`Absensi_Masuk_${selectedDate}${selectedDivisiMasuk ? `_${selectedDivisiMasuk}` : ''}.pdf`);
   };
 
-  const handleExportAbsensiSholatCSV = () => {
-    const filteredData = relawanSPPGList
+  const handleExportAbsensiSholatExcel = () => {
+    const data = relawanSPPGList
       .filter(r => r.status === 'aktif' && (!selectedDivisiSholat || r.divisi === selectedDivisiSholat))
       .map((relawan, index) => {
         const absensi = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate);
@@ -2510,15 +2707,10 @@ function Dashboard() {
         };
       });
 
-    const csvContent = Papa.unparse(filteredData);
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', `Absensi_Sholat_${selectedDate}${selectedDivisiSholat ? `_${selectedDivisiSholat}` : ''}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Absensi Sholat');
+    XLSX.writeFile(workbook, `Absensi_Sholat_${selectedDate}${selectedDivisiSholat ? `_${selectedDivisiSholat}` : ''}.xlsx`);
   };
 
   const handleExportAbsensiSholatPDF = () => {
@@ -2542,7 +2734,7 @@ function Dashboard() {
         ];
       });
 
-    (doc as any).autoTable({
+    autoTable(doc, {
       startY: selectedDivisiSholat ? 28 : 22,
       head: [['No', 'Nama Relawan', 'Divisi', 'JK', 'Status', 'Keterangan']],
       body: tableData,
@@ -2567,6 +2759,12 @@ function Dashboard() {
     } else if (activeMgmtSubTab === 'pic_kader') {
       headers = ['nama_kader', 'nama_pic', 'wilayah', 'no_hp'];
       fileName = 'template_pic_kader.csv';
+    } else if (activeMgmtSubTab === 'divisi') {
+      headers = ['nama_divisi', 'nama_pic', 'jam_masuk'];
+      fileName = 'template_divisi.csv';
+    } else if (activeMgmtSubTab === 'sop') {
+      headers = ['divisi', 'judul', 'deskripsi', 'poin_penilaian'];
+      fileName = 'template_sop.csv';
     }
 
     const csvContent = headers.join(',') + '\n';
@@ -2617,6 +2815,14 @@ function Dashboard() {
           collectionName = 'pic_kader_data';
           prefix = 'PK';
           currentList = picKaderList;
+        } else if (activeMgmtSubTab === 'divisi') {
+          collectionName = 'divisi';
+          prefix = 'DV';
+          currentList = divisiList;
+        } else if (activeMgmtSubTab === 'sop') {
+          collectionName = 'sop';
+          prefix = 'SOP';
+          currentList = sopList;
         }
 
         let successCount = 0;
@@ -2626,12 +2832,19 @@ function Dashboard() {
         for (const row of data) {
           try {
             const newId = generateAutoId(prefix, tempIdList);
-            const docData = {
+            const docData: any = {
               ...row,
               id: newId,
               created_at: serverTimestamp(),
               updated_at: serverTimestamp()
             };
+
+            // Post-process specific fields
+            if (activeMgmtSubTab === 'sop' && typeof row.poin_penilaian === 'string') {
+              // Split by semicolon, newline, or pipe
+              docData.poin_penilaian = row.poin_penilaian.split(/[;\n|]/).map((p: string) => p.trim()).filter((p: string) => p !== '');
+            }
+
             await setDoc(doc(db, collectionName, newId), docData);
             tempIdList.push({ id: newId });
             successCount++;
@@ -2659,6 +2872,11 @@ function Dashboard() {
       await setDoc(doc(db, 'settings', 'pemorsian_time'), {
         startTime: pemorsianStartTime,
         endTime: pemorsianEndTime,
+        distribusiWhatsApp: distribusiWhatsApp,
+        kepalaSppgWhatsApp: kepalaSppgWhatsApp,
+        operationalDays: operationalDays,
+        fridayBonusPIC: incentiveConfig.fridayBonusPIC,
+        fridayBonusRelawan: incentiveConfig.fridayBonusRelawan,
         updatedAt: serverTimestamp()
       }, { merge: true });
       toast.success('Pengaturan waktu berhasil disimpan.');
@@ -2741,6 +2959,7 @@ function Dashboard() {
     try {
       const docRef = await addDoc(collection(db, 'distributions'), {
         sekolah,
+        tanggal: selectedDate,
         porsiKecil: finalPorsiKecil,
         porsiBesar: finalPorsiBesar,
         alergiKecil: parsedAlergiKecil,
@@ -2780,10 +2999,23 @@ function Dashboard() {
         status: 'LOADING_SELESAI',
         estimasiKembali: estimasiKembali || null,
         estimasiPengiriman: estimasiPengiriman || null,
+        waktuLoadingSelesai: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
       console.log(`[Firestore UPDATE] Successfully updated loading status for distribution: ${id}`);
       toast.success(`Paket ${namaSekolah} berhasil dimasukkan ke mobil.`);
+
+      // Send Push Notification
+      try {
+        await fetch('/api/notify-drivers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            sekolah: namaSekolah, 
+            status: 'LOADING_SELESAI' 
+          })
+        });
+      } catch (e) { console.error('FCM trigger failed', e); }
     } catch (error) {
       console.error('[Firestore UPDATE Error] distributions loading:', error);
       handleFirestoreError(error, OperationType.UPDATE, `distributions/${id}`);
@@ -2792,12 +3024,28 @@ function Dashboard() {
 
   const handleProsesPengemasan = async (id: string, namaSekolah: string) => {
     try {
+      const item = distributions.find(d => d.id === id);
+      if (!item) return;
+
       await updateDoc(doc(db, 'distributions', id), {
         status: 'PENGEMASAN_SELESAI',
         updatedAt: serverTimestamp()
       });
       console.log(`[Firestore UPDATE] Successfully updated pengemasan status for distribution: ${id}`);
       toast.success(`Paket ${namaSekolah} selesai dikemas.`);
+
+      // Send WhatsApp message
+      const text = `*📦 NOTIFIKASI PENGEMASAN SELESAI*\n\n` +
+                   `Sekolah: *${namaSekolah}*\n` +
+                   `Status: Selesai Dikemas ✅\n` +
+                   `Jumlah: ${item.porsiKecil} Porsi Kecil, ${item.porsiBesar} Porsi Besar\n` +
+                   `Waktu: ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })}\n\n` +
+                   `_Mohon segera diproses untuk tahap Loading ke Mobil._\n\n` +
+                   `_Generated by Sistem SPPG_`;
+      
+      const waNumber = distribusiWhatsApp.replace(/\D/g, '');
+      const waUrl = waNumber ? `https://wa.me/${waNumber.startsWith('0') ? '62' + waNumber.slice(1) : waNumber}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(waUrl, '_blank');
     } catch (error) {
       console.error('[Firestore UPDATE Error] distributions pengemasan:', error);
       handleFirestoreError(error, OperationType.UPDATE, `distributions/${id}`);
@@ -2815,6 +3063,91 @@ function Dashboard() {
         toast.error('Gagal menghapus data.');
         handleFirestoreError(error, OperationType.DELETE, `distributions/${id}`);
       }
+    }
+  };
+
+  const handleKembalikanTertinggal = async (item: Distribution) => {
+    const inputs = tertinggalInputs[item.id] || { kecil: '', besar: '' };
+    const tambahKecil = parseInt(inputs.kecil) || 0;
+    const tambahBesar = parseInt(inputs.besar) || 0;
+
+    if (tambahKecil < 0 || tambahBesar < 0) {
+      toast.error('Jumlah pengembalian tidak valid.');
+      return;
+    }
+    if (tambahKecil === 0 && tambahBesar === 0) {
+      toast.error('Masukkan jumlah tray yang dikembalikan.');
+      return;
+    }
+
+    const currentReturKecil = item.returKecil || 0;
+    const currentReturBesar = item.returBesar || 0;
+    const newReturKecil = currentReturKecil + tambahKecil;
+    const newReturBesar = currentReturBesar + tambahBesar;
+    
+    const maxKecilTertinggal = item.porsiKecil - currentReturKecil;
+    const maxBesarTertinggal = item.porsiBesar - currentReturBesar;
+    
+    if (tambahKecil > maxKecilTertinggal || tambahBesar > maxBesarTertinggal) {
+       if (!confirm(`Peringatan: Pengembalian (Kecil: ${tambahKecil}, Besar: ${tambahBesar}) melebihi jumlah yang tertinggal. Lanjutkan?`)) return;
+    }
+
+    setTertinggalStatus(prev => ({ ...prev, [item.id]: 'loading' }));
+    try {
+      await updateDoc(doc(db, 'distributions', item.id), {
+        returKecil: newReturKecil,
+        returBesar: newReturBesar,
+        selisihKecil: newReturKecil - item.porsiKecil,
+        selisihBesar: newReturBesar - item.porsiBesar,
+        isTertinggal: newReturKecil < item.porsiKecil || newReturBesar < item.porsiBesar,
+        updatedAt: serverTimestamp()
+      });
+      setTertinggalStatus(prev => ({ ...prev, [item.id]: 'success' }));
+      setTimeout(() => setTertinggalStatus(prev => {
+        const newState = { ...prev };
+        delete newState[item.id];
+        return newState;
+      }), 3000);
+      setTertinggalInputs(prev => {
+        const newState = { ...prev };
+        delete newState[item.id];
+        return newState;
+      });
+      toast.success('Food tray tertinggal berhasil dikembalikan.');
+    } catch (error) {
+      setTertinggalStatus(prev => ({ ...prev, [item.id]: 'error' }));
+      setTimeout(() => setTertinggalStatus(prev => {
+        const newState = { ...prev };
+        delete newState[item.id];
+        return newState;
+      }), 3000);
+      handleFirestoreError(error, OperationType.UPDATE, `distributions/${item.id}`);
+    }
+  };
+
+  const handleProsesSampaiLokasi = async (id: string, namaSekolah: string) => {
+    try {
+      await updateDoc(doc(db, 'distributions', id), {
+        status: 'SAMPAI_LOKASI',
+        waktuTiba: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      toast.success(`Paket ${namaSekolah} terkonfirmasi sampai di lokasi.`);
+
+      // Send Push Notification
+      try {
+        await fetch('/api/notify-drivers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            sekolah: namaSekolah, 
+            status: 'SAMPAI_LOKASI' 
+          })
+        });
+      } catch (e) { console.error('FCM trigger failed', e); }
+    } catch (error) {
+      console.error('[Firestore UPDATE Error] distributions arrival:', error);
+      handleFirestoreError(error, OperationType.UPDATE, `distributions/${id}`);
     }
   };
 
@@ -2842,6 +3175,8 @@ function Dashboard() {
         selisihKecil: retKecil - item.porsiKecil,
         selisihBesar: retBesar - item.porsiBesar,
         status: 'RETUR_SELESAI',
+        isTertinggal: retKecil < item.porsiKecil || retBesar < item.porsiBesar,
+        waktuReturSelesai: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
       console.log(`[Firestore UPDATE] Successfully updated retur status for distribution: ${item.id}`);
@@ -2851,6 +3186,19 @@ function Dashboard() {
         delete newState[item.id];
         return newState;
       }), 3000);
+      toast.success(`Data retur ${item.sekolah} berhasil diproses.`);
+
+      // Send Push Notification
+      try {
+        await fetch('/api/notify-drivers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            sekolah: item.sekolah, 
+            status: 'RETUR_SELESAI' 
+          })
+        });
+      } catch (e) { console.error('FCM trigger failed', e); }
     } catch (error) {
       setReturStatus(prev => ({ ...prev, [item.id]: 'error' }));
       setTimeout(() => setReturStatus(prev => {
@@ -3001,15 +3349,16 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
   };
 
   const pemorsianDistributions = distributions;
-  const loadingList = distributions.filter(d => d.status === 'PEMORSIAN_SELESAI' || d.status === 'PENGEMASAN_SELESAI');
+  const siapDikemasList = distributions.filter(d => d.status === 'PEMORSIAN_SELESAI');
+  const siapLoadingList = distributions.filter(d => d.status === 'PENGEMASAN_SELESAI');
   const pengirimanList = distributions.filter(d => d.status === 'LOADING_SELESAI');
   const returList = distributions.filter(d => d.status === 'RETUR_SELESAI');
 
-  const totalKecilKirim = returList.reduce((sum, item) => sum + (item.porsiKecil || 0), 0);
+  const totalKecilKirim = returList.reduce((sum, item) => sum + (item.porsiKecil || 0) - (item.alergiKecil || 0), 0);
   const totalKecilKembali = returList.reduce((sum, item) => sum + (item.returKecil || 0), 0);
   const totalSelisihKecil = returList.reduce((sum, item) => sum + (item.selisihKecil || 0), 0);
 
-  const totalBesarKirim = returList.reduce((sum, item) => sum + (item.porsiBesar || 0), 0);
+  const totalBesarKirim = returList.reduce((sum, item) => sum + (item.porsiBesar || 0) - (item.alergiBesar || 0), 0);
   const totalBesarKembali = returList.reduce((sum, item) => sum + (item.returBesar || 0), 0);
   const totalSelisihBesar = returList.reduce((sum, item) => sum + (item.selisihBesar || 0), 0);
 
@@ -3100,7 +3449,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
 
     try {
       const doc = new jsPDF();
-      const today = new Date().toLocaleDateString('id-ID', { dateStyle: 'long' });
+      const today = new Date().toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' });
       
       // Header
       doc.setFontSize(20);
@@ -3132,26 +3481,35 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
       
       // Porsi Kecil
       doc.setTextColor(31, 41, 55); // gray-800
-      doc.text('Porsi Kecil', 25, 66);
+      doc.text('Porsi Kecil (Bersih)', 25, 66);
       doc.text(String(totalKecilKirim), 75, 66, { align: 'center' });
       doc.text(String(totalKecilKembali), 125, 66, { align: 'center' });
       doc.text(String(totalSelisihKecil), 175, 66, { align: 'center' });
       doc.line(20, 70, 190, 70);
       
       // Porsi Besar
-      doc.text('Porsi Besar', 25, 76);
+      doc.text('Porsi Besar (Bersih)', 25, 76);
       doc.text(String(totalBesarKirim), 75, 76, { align: 'center' });
       doc.text(String(totalBesarKembali), 125, 76, { align: 'center' });
       doc.text(String(totalSelisihBesar), 175, 76, { align: 'center' });
       doc.line(20, 80, 190, 80);
+
+      // Total Keseluruhan Row
+      doc.setFont('helvetica', 'bold');
+      doc.text('Total Bersih Keseluruhan', 25, 86);
+      doc.text(String(totalKecilKirim + totalBesarKirim), 75, 86, { align: 'center' });
+      doc.text(String(totalKecilKembali + totalBesarKembali), 125, 86, { align: 'center' });
+      doc.text(String(totalSelisihKecil + totalSelisihBesar), 175, 86, { align: 'center' });
+      doc.line(20, 90, 190, 90);
+      doc.setFont('helvetica', 'normal');
       
       // Footer
       doc.setFontSize(10);
       doc.setTextColor(107, 114, 128); // gray-500
-      doc.text(`Dicetak pada: ${new Date().toLocaleString('id-ID')}`, 20, 100);
+      doc.text(`Dicetak pada: ${new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}`, 20, 100);
       doc.text('Sistem SPPG PURWOREJO 4', 190, 100, { align: 'right' });
       
-      doc.save(`Ringkasan_Harian_${new Date().toISOString().split('T')[0]}.pdf`);
+      doc.save(`Ringkasan_Harian_${getWIBDate()}.pdf`);
       toast.success('Ringkasan harian berhasil diunduh!');
     } catch (error) {
       console.error('Error generating daily summary PDF:', error);
@@ -3190,14 +3548,14 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
         doc.line(14, 52, 190, 52);
         
         // Porsi Kecil
-        doc.text('Porsi Kecil', 14, 60);
-        doc.text(String(item.porsiKecil), 70, 60);
+        doc.text('Porsi Kecil (Bersih)', 14, 60);
+        doc.text(String(item.porsiKecil - (item.alergiKecil || 0)), 70, 60);
         doc.text(String(item.returKecil), 110, 60);
         doc.text(String(item.selisihKecil), 150, 60);
         
         // Porsi Besar
-        doc.text('Porsi Besar', 14, 70);
-        doc.text(String(item.porsiBesar), 70, 70);
+        doc.text('Porsi Besar (Bersih)', 14, 70);
+        doc.text(String(item.porsiBesar - (item.alergiBesar || 0)), 70, 70);
         doc.text(String(item.returBesar), 110, 70);
         doc.text(String(item.selisihBesar), 150, 70);
         
@@ -3237,6 +3595,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
 
   return (
     <div className="min-h-screen bg-gray-100 font-sans">
+      <OnboardingTour />
       {/* Header */}
       <header className="bg-blue-600 text-white p-4 shadow-md">
         <div className="max-w-4xl mx-auto flex justify-between items-center">
@@ -3257,7 +3616,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
               </div>
               <p className="text-blue-100 text-sm md:text-base">
                 Sistem Alur Distribusi Food Tray & Makan Bergizi
-                <span className="hidden md:inline"> &bull; {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                <span className="hidden md:inline"> &bull; {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Jakarta' })}</span>
               </p>
             </div>
           </div>
@@ -3266,7 +3625,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
               <div className="hidden md:flex items-center gap-2 bg-blue-700 px-3 py-1.5 rounded-full">
                 {auth.currentUser.photoURL ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={auth.currentUser.photoURL} alt="Profile" className="w-6 h-6 rounded-full" />
+                  <NextImage src={auth.currentUser.photoURL || ''} alt="Profile" width={24} height={24} className="w-6 h-6 rounded-full" />
                 ) : (
                   <User className="w-5 h-5 text-blue-200" />
                 )}
@@ -3302,8 +3661,10 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
           </div>
         )}
         <div className="max-w-4xl mx-auto flex overflow-x-auto">
+          {/* 1. Monitoring & Stats */}
           {hasPermission('view_monitoring') && (
             <button
+              id="tab-monitoring"
               onClick={() => setActiveTab('monitoring')}
               className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
                 activeTab === 'monitoring' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
@@ -3311,72 +3672,6 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
             >
               <Files className="w-5 h-5" />
               Monitoring
-            </button>
-          )}
-          {hasPermission('manage_pemorsian') && (
-            <button
-              onClick={() => setActiveTab('pemorsian')}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'pemorsian' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <CheckCircle2 className="w-5 h-5" />
-              1. Pemorsian
-            </button>
-          )}
-          {hasPermission('manage_loading') && (
-            <button
-              onClick={() => setActiveTab('loading')}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'loading' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <Truck className="w-5 h-5" />
-              2. Loading
-            </button>
-          )}
-          {hasPermission('manage_retur') && (
-            <button
-              onClick={() => setActiveTab('retur')}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'retur' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <RotateCcw className="w-5 h-5" />
-              3. Food Tray Kembali
-            </button>
-          )}
-          {hasPermission('manage_gizi') && (
-            <button
-              onClick={() => setActiveTab('gizi')}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'gizi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <Users className="w-5 h-5" />
-              Ahli Gizi
-            </button>
-          )}
-          {hasPermission('manage_sekolah') && (
-            <button
-              onClick={() => setActiveTab('sekolah')}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'sekolah' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <Building2 className="w-5 h-5" />
-              Sekolah
-            </button>
-          )}
-          {hasPermission('manage_asisten') && (
-            <button
-              onClick={() => setActiveTab('asisten')}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'asisten' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <ClipboardList className="w-5 h-5" />
-              Asisten Lapangan
             </button>
           )}
           {hasPermission('view_analytics') && (
@@ -3390,28 +3685,19 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
               Analytics
             </button>
           )}
-          {hasPermission('manage_pic_relawan') && (
+          {hasPermission('view_reporting') && (
             <button
-              onClick={() => setActiveTab('mgmt')}
+              onClick={() => setActiveTab('reporting')}
               className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'mgmt' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+                activeTab === 'reporting' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
               }`}
             >
-              <Building2 className="w-5 h-5" />
-              PIC & Relawan
+              <FileText className="w-5 h-5" />
+              Pelaporan
             </button>
           )}
-          {hasPermission('manage_payroll') && (
-            <button
-              onClick={() => setActiveTab('payroll')}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'payroll' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <ClipboardList className="w-5 h-5" />
-              Payroll
-            </button>
-          )}
+
+          {/* 2. Operations & Inventory */}
           {hasPermission('manage_absensi') && (
             <button
               onClick={() => setActiveTab('absensi')}
@@ -3423,19 +3709,9 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
               Absensi
             </button>
           )}
-          {(hasPermission('manage_akuntansi') || hasPermission('manage_minyak') || hasPermission('manage_payroll')) && (
-            <button
-              onClick={() => setActiveTab('akuntansi')}
-              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
-                activeTab === 'akuntansi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              <BarChart3 className="w-5 h-5" />
-              Keuangan & Payroll
-            </button>
-          )}
           {hasPermission('manage_inventory') && (
             <button
+              id="tab-inventory"
               onClick={() => setActiveTab('inventory')}
               className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
                 activeTab === 'inventory' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
@@ -3445,6 +3721,111 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
               Inventory
             </button>
           )}
+          {hasPermission('manage_loading') && (
+            <button
+              id="tab-loading"
+              onClick={() => setActiveTab('loading')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'loading' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <Truck className="w-5 h-5" />
+              Loading
+            </button>
+          )}
+          {hasPermission('manage_retur') && (
+            <button
+              onClick={() => setActiveTab('retur')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'retur' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <RotateCcw className="w-5 h-5" />
+              Food Tray
+            </button>
+          )}
+          {hasPermission('manage_pemorsian') && (
+            <button
+              id="tab-pemorsian"
+              onClick={() => setActiveTab('pemorsian')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'pemorsian' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <CheckCircle2 className="w-5 h-5" />
+              Dapur
+            </button>
+          )}
+
+          {/* 3. Finance & Master Data */}
+          {(hasPermission('manage_akuntansi') || hasPermission('manage_payroll')) && (
+            <button
+              onClick={() => setActiveTab('akuntansi')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'akuntansi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <BarChart3 className="w-5 h-5" />
+              Keuangan
+            </button>
+          )}
+          {hasPermission('manage_pic_relawan') && (
+            <button
+              onClick={() => setActiveTab('mgmt')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'mgmt' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <LayoutGrid className="w-5 h-5" />
+              Manajemen
+            </button>
+          )}
+          {hasPermission('manage_sekolah') && (
+            <button
+              onClick={() => setActiveTab('sekolah')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'sekolah' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <Building2 className="w-5 h-5" />
+              Sekolah
+            </button>
+          )}
+          {hasPermission('manage_gizi') && (
+            <button
+              onClick={() => setActiveTab('gizi')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'gizi' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <Users className="w-5 h-5" />
+              Ahli Gizi
+            </button>
+          )}
+          {hasPermission('manage_minyak') && (
+            <button
+              onClick={() => setActiveTab('minyak')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'minyak' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <Package className="w-5 h-5" />
+              Limbah Minyak
+            </button>
+          )}
+          {hasPermission('manage_asisten') && (
+            <button
+              onClick={() => setActiveTab('asisten')}
+              className={`flex-1 flex items-center justify-center gap-2 py-4 px-2 text-sm md:text-base font-semibold border-b-4 transition-colors whitespace-nowrap ${
+                activeTab === 'asisten' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <ClipboardList className="w-5 h-5" />
+              Asisten
+            </button>
+          )}
+
+          {/* 4. System Settings */}
           {(hasPermission('manage_users') || hasPermission('manage_settings')) && (
             <button
               onClick={() => setActiveTab('users')}
@@ -3453,7 +3834,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
               }`}
             >
               <Users className="w-5 h-5" />
-              Pengguna & Pengaturan
+              Pengguna
             </button>
           )}
           {hasPermission('manage_roles') && (
@@ -3464,7 +3845,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
               }`}
             >
               <Shield className="w-5 h-5" />
-              Peran & Izin
+              Peran
             </button>
           )}
         </div>
@@ -3479,398 +3860,147 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
             <p className="text-gray-600 mt-2 text-center">Akun Anda belum memiliki peran yang ditetapkan.<br/>Silakan hubungi administrator.</p>
           </div>
         ) : loading ? (
-          <div className="flex justify-center items-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+          <div className="flex flex-col justify-center items-center py-32 rounded-xl bg-gray-50/50">
+            <Loader2 className="w-10 h-10 animate-spin text-blue-600 mb-4" />
+            <p className="text-gray-500 font-medium animate-pulse">Memuat data...</p>
           </div>
         ) : (
           <>
+            {/* Global Date Selection */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+              <div>
+                <h2 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">📅 Tanggal Operasional</h2>
+                <div className="flex items-center gap-3">
+                  <Calendar className="w-5 h-5 text-blue-600" />
+                  <input 
+                    type="date" 
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="text-lg font-bold text-gray-800 focus:outline-none bg-transparent border-b-2 border-transparent hover:border-blue-400 transition-colors cursor-pointer"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex bg-gray-100 p-1 rounded-lg border border-gray-200">
+                  <button 
+                    onClick={() => {
+                      const d = new Date(selectedDate);
+                      d.setDate(d.getDate() - 1);
+                      setSelectedDate(d.toISOString().split('T')[0]);
+                    }}
+                    className="p-1.5 hover:bg-white hover:shadow-sm rounded-md text-gray-600 transition-all"
+                    title="Hari Sebelumnya"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button 
+                    onClick={() => setSelectedDate(getWIBDate())}
+                    className="px-3 py-1.5 hover:bg-white hover:shadow-sm rounded-md text-xs font-bold text-gray-700 transition-all"
+                  >
+                    Hari Ini
+                  </button>
+                  <button 
+                    onClick={() => {
+                      const d = new Date(selectedDate);
+                      d.setDate(d.getDate() + 1);
+                      setSelectedDate(d.toISOString().split('T')[0]);
+                    }}
+                    className="p-1.5 hover:bg-white hover:shadow-sm rounded-md text-gray-600 transition-all"
+                    title="Hari Berikutnya"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
             {/* TAB: ANALYTICS */}
             {activeTab === 'analytics' && hasPermission('view_analytics') && (
               <div className="space-y-6">
                 <h2 className="text-2xl font-bold text-gray-800">Dashboard Ringkasan Harian</h2>
                 
-                {/* DAFTAR KEHADIRAN RELAWAN */}
-                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-                  <h2 className="text-xl font-bold text-gray-800 mb-6">Daftar Kehadiran Relawan</h2>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-gray-50 text-gray-700 text-sm">
-                          <th className="p-3 border-b font-semibold">Nama Relawan</th>
-                          <th className="p-3 border-b font-semibold">Divisi</th>
-                          <th className="p-3 border-b font-semibold text-center">Status Masuk</th>
-                          <th className="p-3 border-b font-semibold text-center">Subuh</th>
-                          <th className="p-3 border-b font-semibold text-center">Dhuhur</th>
-                          <th className="p-3 border-b font-semibold text-center">Ashar</th>
-                          <th className="p-3 border-b font-semibold text-center">Maghrib</th>
-                          <th className="p-3 border-b font-semibold text-center">Isya</th>
-                          <th className="p-3 border-b font-semibold">Keterangan</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {relawanSPPGList
-                          .filter(r => r.status === 'aktif' && (!selectedDivisiRekap || r.divisi === selectedDivisiRekap))
-                          .sort((a, b) => a.nama_relawan.localeCompare(b.nama_relawan))
-                          .map(relawan => {
-                            const absMasuk = absensiMasukList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate);
-                            const sholatSubuh = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Subuh');
-                            const sholatDhuhur = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Dhuhur');
-                            const sholatAshar = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Ashar');
-                            const sholatMaghrib = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Maghrib');
-                            const sholatIsya = absensiSholatList.find(a => a.id_relawan === relawan.id && a.tanggal === selectedDate && a.waktu_sholat === 'Isya');
-                            
-                            const renderSholatCell = (absSholat: any) => (
-                              <td className="p-3 border-b text-center">
-                                {absSholat ? (
-                                  <div className="flex flex-col items-center gap-1">
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                      (absSholat.status_sholat === 'Sholat Berjamaah' || absSholat.status_sholat === 'Sholat Sendiri' || (absSholat.status_sholat as string) === 'Sholat') ? 'bg-green-100 text-green-700' :
-                                      absSholat.status_sholat === 'Tidak Sholat' ? 'bg-red-100 text-red-700' :
-                                      'bg-blue-100 text-blue-700'
-                                    }`}>
-                                      {absSholat.status_sholat.toUpperCase()}
-                                    </span>
-                                    <span className="text-[9px] text-gray-500 font-mono">
-                                      {absSholat.waktu_input?.toDate ? absSholat.waktu_input.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <span className="text-gray-400 italic text-[10px]">-</span>
-                                )}
-                              </td>
-                            );
+                <RelawanAttendanceTable 
+                  relawanSPPGList={relawanSPPGList}
+                  absensiMasukList={absensiMasukList}
+                  absensiSholatList={absensiSholatList}
+                  selectedDate={selectedDate}
+                  selectedDivisiRekap={selectedDivisiRekap}
+                />
 
-                            return (
-                              <tr key={relawan.id} className="text-sm hover:bg-gray-50">
-                                <td className="p-3 border-b font-bold text-gray-800">{relawan.nama_relawan}</td>
-                                <td className="p-3 border-b text-gray-600">{relawan.divisi}</td>
-                                <td className="p-3 border-b text-center">
-                                  {absMasuk ? (
-                                    <div className="flex flex-col items-center gap-1">
-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        absMasuk.status === 'hadir' ? 'bg-green-100 text-green-700' :
-                                        absMasuk.status === 'terlambat' ? 'bg-yellow-100 text-yellow-700' :
-                                        absMasuk.status === 'izin' ? 'bg-blue-100 text-blue-700' :
-                                        'bg-red-100 text-red-700'
-                                      }`}>
-                                        {absMasuk.status.toUpperCase()}
-                                        {absMasuk.keterlambatan_menit > 0 && ` (${absMasuk.keterlambatan_menit}m)`}
-                                      </span>
-                                      <span className="text-[9px] text-gray-500 font-mono">
-                                        {absMasuk.jam_masuk?.toDate ? absMasuk.jam_masuk.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <span className="text-gray-400 italic text-[10px]">Tanpa Keterangan</span>
-                                  )}
-                                </td>
-                                {renderSholatCell(sholatSubuh)}
-                                {renderSholatCell(sholatDhuhur)}
-                                {renderSholatCell(sholatAshar)}
-                                {renderSholatCell(sholatMaghrib)}
-                                {renderSholatCell(sholatIsya)}
-                                <td className="p-3 border-b text-xs text-gray-500 italic">
-                                  {absMasuk?.keterangan || sholatDhuhur?.keterangan || '-'}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                      </tbody>
-                    </table>
-                  </div>
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b pb-4 gap-4">
+                  <h2 className="text-xl font-bold text-gray-800">Monitoring Distribusi & Menu Hari Ini</h2>
                 </div>
 
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b pb-4 gap-4">
-                    <h2 className="text-xl font-bold text-gray-800">Monitoring Distribusi & Menu Hari Ini</h2>
-                    {distributions.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        <button onClick={handleShare} className="flex items-center gap-2 px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition-colors">
-                          <Share2 className="w-4 h-4" /> Bagikan
-                        </button>
-                        <button onClick={handleDownloadPDF} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
-                          <Download className="w-4 h-4" /> Cetak PDF
-                        </button>
-                        <button onClick={handleDownloadDailySummary} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
-                          <Download className="w-4 h-4" /> Ringkasan Harian
-                        </button>
-                        <button onClick={handleDownloadAllIndividualPDFs} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
-                          <Files className="w-4 h-4" /> Cetak PDF (Terpisah)
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Menu Display */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                    <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
-                      <h3 className="text-sm font-bold text-blue-900 mb-2 flex items-center gap-2">
-                        <Files className="w-4 h-4" /> Menu Penerima Manfaat Biasa
-                      </h3>
-                      <div className="bg-white p-3 rounded-lg border border-blue-200 min-h-[80px]">
-                        {currentMenu?.regularMenu ? (
-                          <p className="text-sm text-gray-700 whitespace-pre-wrap">{currentMenu.regularMenu}</p>
-                        ) : (
-                          <p className="text-sm text-gray-400 italic">Menu belum diinput oleh Ahli Gizi.</p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="bg-red-50 p-4 rounded-xl border border-red-100">
-                      <h3 className="text-sm font-bold text-red-900 mb-2 flex items-center gap-2">
-                        <Users className="w-4 h-4" /> Menu Penerima Manfaat Alergi
-                      </h3>
-                      <div className="bg-white p-3 rounded-lg border border-red-200 min-h-[80px]">
-                        {currentMenu?.allergyMenu ? (
-                          <p className="text-sm text-gray-700 whitespace-pre-wrap">{currentMenu.allergyMenu}</p>
-                        ) : (
-                          <p className="text-sm text-gray-400 italic">Menu belum diinput oleh Ahli Gizi.</p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  
-                  {returList.length === 0 ? (
-                    <div className="text-center py-8 bg-gray-50 rounded-lg border border-dashed border-gray-300">
-                      <p className="text-gray-500 italic">Belum ada data integrasi akhir.</p>
-                    </div>
-                  ) : (
-                    <div ref={reportRef} className="space-y-6 bg-white p-2">
-                      {/* TOTAL SUMMARY SECTION */}
-                      <div className="bg-blue-50 border border-blue-200 rounded-lg overflow-hidden shadow-sm mb-8">
-                        <div className="bg-blue-600 px-5 py-3 border-b border-blue-700 flex justify-between items-center">
-                          <h3 className="text-lg font-bold text-white">Total Keseluruhan (Semua Sekolah)</h3>
-                        </div>
-                        <div className="p-0 overflow-x-auto">
-                          <table className="w-full min-w-[500px] text-left border-collapse whitespace-nowrap">
-                            <thead>
-                              <tr className="bg-blue-100 text-blue-900 text-sm">
-                                <th className="p-3 border-b border-blue-200 font-semibold">Jenis Tray</th>
-                                <th className="p-3 border-b border-blue-200 font-semibold text-center">Total Kirim</th>
-                                <th className="p-3 border-b border-blue-200 font-semibold text-center">Total Kembali</th>
-                                <th className="p-3 border-b border-blue-200 font-semibold text-center">Total Selisih</th>
-                              </tr>
-                            </thead>
-                            <tbody className="text-sm">
-                              <tr>
-                                <td className="p-3 border-b border-blue-200 font-bold text-blue-900">Porsi Kecil</td>
-                                <td className="p-3 border-b border-blue-200 text-center font-semibold">{totalKecilKirim}</td>
-                                <td className="p-3 border-b border-blue-200 text-center font-semibold">{totalKecilKembali}</td>
-                                <td className={`p-3 border-b border-blue-200 text-center font-bold ${totalSelisihKecil === 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                  {totalSelisihKecil}
-                                </td>
-                              </tr>
-                              <tr>
-                                <td className="p-3 font-bold text-blue-900">Porsi Besar</td>
-                                <td className="p-3 text-center font-semibold">{totalBesarKirim}</td>
-                                <td className="p-3 text-center font-semibold">{totalBesarKembali}</td>
-                                <td className={`p-3 text-center font-bold ${totalSelisihBesar === 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                  {totalSelisihBesar}
-                                </td>
-                              </tr>
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-
-                      <h3 className="text-lg font-bold text-gray-800 mb-4">Rincian per Sekolah:</h3>
-                      {returList.map((item) => (
-                        <div key={item.id} className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
-                          <div className="bg-gray-50 px-5 py-3 border-b border-gray-200 flex justify-between items-center">
-                            <div>
-                              <h3 className="text-lg font-bold text-blue-700">{item.sekolah}</h3>
-                              <p className="text-xs text-gray-500 mt-0.5">
-                                {item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString('id-ID', { dateStyle: 'medium' }) : ''}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => setSelectedDetail(item)}
-                                className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-md transition-colors"
-                                title="Detail Informasi"
-                              >
-                                <Info className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {/* Distribusi Card */}
-                  <div className="bg-white rounded-xl shadow-sm p-6 border border-blue-100 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-bold text-gray-700">Distribusi Hari Ini</h3>
-                      <div className="bg-blue-100 p-3 rounded-full text-blue-600">
-                        <Truck className="w-6 h-6" />
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-3xl font-black text-gray-900">{distributions.length}</p>
-                      <p className="text-sm text-gray-500 mt-1">Total Sekolah/Instansi</p>
-                      <div className="mt-4 pt-4 border-t border-gray-100">
-                        <p className="text-sm font-medium text-gray-600">
-                          Total Porsi: <span className="font-bold text-gray-900">{distributions.reduce((acc, d) => acc + (Number(d.porsiKecil) || 0) + (Number(d.porsiBesar) || 0) + (Number(d.tendik) || 0), 0).toLocaleString('id-ID')}</span>
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Relawan Card */}
-                  <div className="bg-white rounded-xl shadow-sm p-6 border border-emerald-100 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-bold text-gray-700">Kehadiran Relawan</h3>
-                      <div className="bg-emerald-100 p-3 rounded-full text-emerald-600">
-                        <Users className="w-6 h-6" />
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-3xl font-black text-gray-900">
-                        {absensiMasukList.filter(a => a.tanggal === new Date().toISOString().split('T')[0] && (a.status === 'hadir' || a.status === 'terlambat')).length}
-                      </p>
-                      <p className="text-sm text-gray-500 mt-1">Relawan Hadir Hari Ini</p>
-                      <div className="mt-4 pt-4 border-t border-gray-100">
-                        <p className="text-sm font-medium text-gray-600">
-                          Total Aktif: <span className="font-bold text-gray-900">{relawanSPPGList.filter(r => r.status === 'aktif').length}</span>
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Keuangan Card */}
-                  <div className="bg-white rounded-xl shadow-sm p-6 border border-purple-100 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-bold text-gray-700">Rekap Absensi Harian</h3>
-                      <div className="bg-purple-100 p-3 rounded-full text-purple-600">
-                        <CalendarCheck className="w-6 h-6" />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <p className="text-sm text-gray-600">Hadir: <span className="font-bold">{absensiMasukList.filter(a => a.tanggal === new Date().toISOString().split('T')[0] && a.status === 'hadir').length}</span></p>
-                      <p className="text-sm text-gray-600">Terlambat: <span className="font-bold">{absensiMasukList.filter(a => a.tanggal === new Date().toISOString().split('T')[0] && a.status === 'terlambat').length}</span></p>
-                      <p className="text-sm text-gray-600">Alpha/Izin: <span className="font-bold">{absensiMasukList.filter(a => a.tanggal === new Date().toISOString().split('T')[0] && (a.status === 'alpha' || a.status === 'izin')).length}</span></p>
-                    </div>
-                  </div>
-
-                  {/* Sholat Card */}
-                  <div className="bg-white rounded-xl shadow-sm p-6 border border-orange-100 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-bold text-gray-700">Rekap Absensi Sholat</h3>
-                      <div className="bg-orange-100 p-3 rounded-full text-orange-600">
-                        <Heart className="w-6 h-6" />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <p className="text-sm text-gray-600">Berjamaah: <span className="font-bold">{absensiSholatList.filter(a => a.tanggal === new Date().toISOString().split('T')[0] && a.status_sholat === 'Sholat Berjamaah').length}</span></p>
-                      <p className="text-sm text-gray-600">Sendiri: <span className="font-bold">{absensiSholatList.filter(a => a.tanggal === new Date().toISOString().split('T')[0] && a.status_sholat === 'Sholat Sendiri').length}</span></p>
-                      <p className="text-sm text-gray-600">Tidak Sholat/Berhalangan: <span className="font-bold">{absensiSholatList.filter(a => a.tanggal === new Date().toISOString().split('T')[0] && (a.status_sholat === 'Tidak Sholat' || a.status_sholat === 'Berhalangan')).length}</span></p>
-                    </div>
-                  </div>
-
-                  {/* Inventory Card */}
-                  <div className="bg-white rounded-xl shadow-sm p-6 border border-yellow-100 flex flex-col justify-between col-span-1 md:col-span-3">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-bold text-gray-700">Monitoring Stok Inventory (Kritis)</h3>
-                      <div className="bg-yellow-100 p-3 rounded-full text-yellow-600">
-                        <AlertTriangle className="w-6 h-6" />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {inventoryItems.filter(item => item.stok_sekarang <= item.min_stok).map(item => (
-                        <div key={item.id} className="bg-red-50 p-3 rounded-lg border border-red-100">
-                          <p className="text-sm font-bold text-red-800">{item.nama_barang}</p>
-                          <p className="text-xs text-red-600">Stok: {item.stok_sekarang} {item.satuan} (Min: {item.min_stok})</p>
-                        </div>
-                      ))}
-                      {inventoryItems.filter(item => item.stok_sekarang <= item.min_stok).length === 0 && (
-                        <p className="text-sm text-green-600 font-medium">Semua stok aman.</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                  <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                    <h3 className="text-sm font-bold text-blue-900 mb-2 flex items-center gap-2">
+                      <Files className="w-4 h-4" /> Menu Penerima Manfaat Biasa
+                    </h3>
+                    <div className="bg-white p-3 rounded-lg border border-blue-200 min-h-[80px]">
+                      {currentMenu?.regularMenu ? (
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap">{currentMenu.regularMenu}</p>
+                      ) : (
+                        <p className="text-sm text-gray-400 italic">Menu belum diinput oleh Ahli Gizi.</p>
                       )}
                     </div>
                   </div>
-
-                  {/* Bar Chart Section */}
-                  <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 col-span-1 md:col-span-3">
-                    <h3 className="text-lg font-bold text-gray-800 mb-6">Distribusi Porsi per Sekolah (Mingguan)</h3>
-                    <div className="h-80">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={Object.values(distributions.reduce((acc, curr) => {
-                          const date = curr.updatedAt?.toDate ? curr.updatedAt.toDate() : new Date();
-                          const week = `${date.getFullYear()}-W${Math.ceil(date.getDate() / 7)}`;
-                          const key = `${curr.sekolah}-${week}`;
-                          if (!acc[key]) acc[key] = { sekolah: curr.sekolah, week, porsiKecil: 0, porsiBesar: 0 };
-                          acc[key].porsiKecil += Number(curr.porsiKecil) || 0;
-                          acc[key].porsiBesar += Number(curr.porsiBesar) || 0;
-                          return acc;
-                        }, {} as Record<string, any>))}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="sekolah" />
-                          <YAxis />
-                          <Tooltip />
-                          <Legend />
-                          <Bar dataKey="porsiKecil" fill="#3b82f6" name="Porsi Kecil" />
-                          <Bar dataKey="porsiBesar" fill="#ef4444" name="Porsi Besar" />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-
-                  {/* Keuangan Card */}
-                  <div className="bg-white rounded-xl shadow-sm p-6 border border-purple-100 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-bold text-gray-700">Estimasi Payroll</h3>
-                      <div className="bg-purple-100 p-3 rounded-full text-purple-600">
-                        <Activity className="w-6 h-6" />
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-3xl font-black text-gray-900">
-                        Rp {relawanSPPGList.filter(r => r.status === 'aktif').reduce((acc, r) => {
-                          const abs = absensiMasukList.find(a => a.id_relawan === r.id && a.tanggal === new Date().toISOString().split('T')[0]);
-                          if (abs && (abs.status === 'hadir' || abs.status === 'terlambat')) {
-                            const rate = payrollRates.find(pr => pr.role.toLowerCase() === r.jabatan.toLowerCase())?.rate || 0;
-                            return acc + rate;
-                          }
-                          return acc;
-                        }, 0).toLocaleString('id-ID')}
-                      </p>
-                      <p className="text-sm text-gray-500 mt-1">Beban Payroll Hari Ini</p>
-                      <div className="mt-4 pt-4 border-t border-gray-100">
-                        <p className="text-sm font-medium text-gray-600">
-                          Berdasarkan kehadiran relawan
-                        </p>
-                      </div>
+                  <div className="bg-red-50 p-4 rounded-xl border border-red-100">
+                    <h3 className="text-sm font-bold text-red-900 mb-2 flex items-center gap-2">
+                      <Users className="w-4 h-4" /> Menu Penerima Manfaat Alergi
+                    </h3>
+                    <div className="bg-white p-3 rounded-lg border border-red-200 min-h-[80px]">
+                      {currentMenu?.allergyMenu ? (
+                        <p className="text-sm text-gray-700 whitespace-pre-wrap">{currentMenu.allergyMenu}</p>
+                      ) : (
+                        <p className="text-sm text-gray-400 italic">Menu belum diinput oleh Ahli Gizi.</p>
+                      )}
                     </div>
                   </div>
                 </div>
 
-                {/* Status Distribusi */}
-                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-                  <h3 className="text-lg font-bold text-gray-800 mb-4">Status Distribusi Hari Ini</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="p-4 bg-gray-50 rounded-lg border border-gray-100">
-                      <p className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-1">Pemorsian Selesai</p>
-                      <p className="text-2xl font-black text-gray-800">{distributions.filter(d => d.status === 'PEMORSIAN_SELESAI').length}</p>
-                    </div>
-                    <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-100">
-                      <p className="text-xs text-yellow-600 font-bold uppercase tracking-wider mb-1">Pengemasan Selesai</p>
-                      <p className="text-2xl font-black text-yellow-800">{distributions.filter(d => d.status === 'PENGEMASAN_SELESAI').length}</p>
-                    </div>
-                    <div className="p-4 bg-blue-50 rounded-lg border border-blue-100">
-                      <p className="text-xs text-blue-600 font-bold uppercase tracking-wider mb-1">Loading Selesai</p>
-                      <p className="text-2xl font-black text-blue-800">{distributions.filter(d => d.status === 'LOADING_SELESAI').length}</p>
-                    </div>
-                    <div className="p-4 bg-emerald-50 rounded-lg border border-emerald-100">
-                      <p className="text-xs text-emerald-600 font-bold uppercase tracking-wider mb-1">Retur Selesai</p>
-                      <p className="text-2xl font-black text-emerald-800">{distributions.filter(d => d.status === 'RETUR_SELESAI').length}</p>
-                    </div>
-                  </div>
+                <MonitoringSummary 
+                  distributions={distributions}
+                  handleDownloadDailySummary={handleDownloadDailySummary}
+                  setSelectedDetail={setSelectedDetail}
+                />
+
+                <div className="space-y-6">
+                  <MetricsGrid 
+                    distributions={distributions}
+                    absensiMasukList={absensiMasukList}
+                    relawanSPPGList={relawanSPPGList}
+                    absensiSholatList={absensiSholatList}
+                    inventoryItems={inventoryItems}
+                    hasPermission={hasPermission}
+                    calculateDailyIncentive={calculateDailyIncentive}
+                  />
+                  {(hasPermission('manage_payroll') || hasPermission('manage_akuntansi') || hasPermission('view_monitoring')) && (
+                    <IncentiveEstimates 
+                      distributions={distributions}
+                      relawanSPPGList={relawanSPPGList}
+                      calculateDailyIncentive={calculateDailyIncentive}
+                    />
+                  )}
                 </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <DistributionChart distributions={distributions} />
+                  <PayrollEstimate 
+                    relawanSPPGList={relawanSPPGList}
+                    absensiMasukList={absensiMasukList}
+                    payrollRates={payrollRates}
+                  />
+                </div>
+
+                <DailyDistributionStatus distributions={distributions} />
               </div>
             )}
             
             {/* TAB: ASISTEN LAPANGAN */}
             {activeTab === 'asisten' && hasPermission('manage_asisten') && (
-              <AsistenLapanganTab currentMenu={currentMenu} />
+              <AsistenLapanganTab 
+                currentMenu={currentMenu} 
+                selectedDate={selectedDate}
+              />
             )}
             
             {/* TAB: AHLI GIZI */}
@@ -3913,7 +4043,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
 
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Menu Hari Ini ({new Date().toLocaleDateString('id-ID')})</label>
+                      <label className="block text-sm font-bold text-gray-700 mb-1">Menu Hari Ini ({new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' })})</label>
                       <textarea
                         value={regularMenuInput}
                         onChange={(e) => setRegularMenuInput(e.target.value)}
@@ -3934,7 +4064,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                         <div className="flex gap-2 mt-2">
                           {regularMenuPhotos.map((url, idx) => (
                             <div key={idx} className="relative">
-                              <img src={url} alt="Menu" className="w-20 h-20 object-cover rounded" />
+                              <NextImage src={url} alt="Menu" width={80} height={80} className="w-20 h-20 object-cover rounded" />
                               <button
                                 onClick={() => handleRemovePhoto(idx, 'regular')}
                                 className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600 shadow-sm"
@@ -4005,7 +4135,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
 
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Menu Alergi Hari Ini ({new Date().toLocaleDateString('id-ID')})</label>
+                      <label className="block text-sm font-bold text-gray-700 mb-1">Menu Alergi Hari Ini ({new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' })})</label>
                       <textarea
                         value={allergyMenuInput}
                         onChange={(e) => setAllergyMenuInput(e.target.value)}
@@ -4036,7 +4166,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                         <div className="flex gap-2 mt-2">
                           {allergyMenuPhotos.map((url, idx) => (
                             <div key={idx} className="relative">
-                              <img src={url} alt="Menu" className="w-20 h-20 object-cover rounded" />
+                              <NextImage src={url} alt="Menu" width={80} height={80} className="w-20 h-20 object-cover rounded" />
                               <button
                                 onClick={() => handleRemovePhoto(idx, 'allergy')}
                                 className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600 shadow-sm"
@@ -4083,75 +4213,166 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
             {activeTab === 'loading' && hasPermission('manage_loading') && (
               <div className="space-y-6">
                 <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-                  <h2 className="text-xl font-bold text-gray-800 mb-2">Tahap 2: Ceklist Loading ke Mobil</h2>
-                  <p className="text-gray-600 mb-6">Daftar paket yang siap di-loading oleh Tim Distribusi:</p>
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                    <div>
+                      <h2 className="text-xl font-bold text-gray-800 mb-2">Tahap 2: Ceklist Loading ke Mobil</h2>
+                      <p className="text-gray-600">Daftar paket yang siap di-loading oleh Tim Distribusi:</p>
+                    </div>
+                    {('Notification' in window && Notification.permission !== 'granted') && (
+                      <button
+                        onClick={requestNotificationPermission}
+                        className="text-sm bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold py-2 px-4 rounded-lg transition-colors border border-blue-200 flex items-center gap-2"
+                      >
+                        <Bell className="w-4 h-4" /> Aktifkan Notifikasi
+                      </button>
+                    )}
+                  </div>
                   
-                  {loadingList.length === 0 ? (
-                    <div className="text-center py-8 bg-gray-50 rounded-lg border border-dashed border-gray-300">
-                      <p className="text-gray-500 italic">Tidak ada data menunggu loading.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {loadingList.map((item) => (
-                        <div 
-                          key={item.id} 
-                          className="bg-gray-50 border border-gray-200 rounded-lg p-5 hover:border-blue-300 transition-colors cursor-pointer group"
-                          onClick={() => setSelectedDetail(item)}
-                        >
-                          <div className="flex justify-between items-start mb-3">
-                            <div>
-                              <h3 className="text-lg font-bold text-blue-700 group-hover:text-blue-800 transition-colors">{item.sekolah}</h3>
-                              <p className="text-xs text-gray-500 mt-1">
-                                {item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                onClick={() => setSelectedDetail(item)}
-                                className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-md transition-colors"
-                                title="Detail Informasi"
-                              >
-                                <Info className="w-4 h-4" />
-                              </button>
-                              {hasPermission('delete_distribution') && (
-                                <button
-                                  onClick={() => handleDeleteDistribution(item.id, item.sekolah)}
-                                  className="p-1.5 text-red-500 hover:bg-red-50 rounded-md transition-colors"
-                                  title="Hapus Data (Tindakan ini permanen)"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
-                              <span className="bg-yellow-500 text-white text-xs font-bold px-2 py-1 rounded-full">
-                                Menunggu Loading
-                              </span>
-                            </div>
-                          </div>
-                          <p className="text-gray-700 mb-2">
-                            Target Kirim: <span className="font-bold">{item.porsiKecil} Porsi Kecil</span> | <span className="font-bold">{item.porsiBesar} Porsi Besar</span>
-                          </p>
-                          {((item.alergiKecil ?? 0) > 0 || (item.alergiBesar ?? 0) > 0) && (
-                            <p className="text-sm text-red-600 font-bold mb-4">
-                              Alergi: {item.alergiKecil || 0} Kecil | {item.alergiBesar || 0} Besar
-                            </p>
-                          )}
-                          
-                          <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-3">
-                            <button
-                              onClick={() => handlePrintQR(item)}
-                              className="bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
-                              title="Print Label QR"
-                            >
-                              <Printer className="w-4 h-4" /> Print Label
-                            </button>
-                            <div className="flex-1">
-                              <LoadingAction item={item} onLoading={handleProsesLoading} />
-                            </div>
-                          </div>
+                  <div className="space-y-8">
+                    {/* Section 1: Sedang Dikemas */}
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-800 mb-4">📍 Sedang Dikemas / Siap Dikemas</h3>
+                      {siapDikemasList.length === 0 ? (
+                        <div className="text-center py-4 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                          <p className="text-gray-500 italic text-sm">Tidak ada yang menunggu dikemas.</p>
                         </div>
-                      ))}
+                      ) : (
+                        <div className="space-y-4">
+                          {siapDikemasList.map((item) => (
+                            <div 
+                              key={item.id} 
+                              className="bg-gray-50 border border-gray-200 rounded-lg p-5 hover:border-blue-300 transition-colors cursor-pointer group"
+                              onClick={() => setSelectedDetail(item)}
+                            >
+                              <div className="flex justify-between items-start mb-3">
+                                <div>
+                                  <h3 className="text-lg font-bold text-blue-700 group-hover:text-blue-800 transition-colors">{item.sekolah}</h3>
+                                  <p className="text-xs text-gray-500 mt-1">
+                                    {item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    onClick={() => setSelectedDetail(item)}
+                                    className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-md transition-colors"
+                                    title="Detail Informasi"
+                                  >
+                                    <Info className="w-4 h-4" />
+                                  </button>
+                                  {hasPermission('delete_distribution') && (
+                                    <button
+                                      onClick={() => handleDeleteDistribution(item.id, item.sekolah)}
+                                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-md transition-colors"
+                                      title="Hapus Data (Tindakan ini permanen)"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                  <span className="bg-yellow-500 text-white text-xs font-bold px-2 py-1 rounded-full">
+                                    Menunggu Packaging
+                                  </span>
+                                </div>
+                              </div>
+                              <p className="text-gray-700 mb-2">
+                                Target Kirim: <span className="font-bold">{item.porsiKecil} Porsi Kecil</span> | <span className="font-bold">{item.porsiBesar} Porsi Besar</span>
+                              </p>
+                              {((item.alergiKecil ?? 0) > 0 || (item.alergiBesar ?? 0) > 0) && (
+                                <p className="text-sm text-red-600 font-bold mb-4">
+                                  Alergi: {item.alergiKecil || 0} Kecil | {item.alergiBesar || 0} Besar
+                                </p>
+                              )}
+                              <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-3">
+                                <button
+                                  onClick={() => handlePrintQR(item)}
+                                  className="bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
+                                  title="Print Label QR"
+                                >
+                                  <Printer className="w-4 h-4" /> Print Label
+                                </button>
+                                <div className="flex-1">
+                                  <button
+                                    onClick={() => handleProsesPengemasan(item.id, item.sekolah)}
+                                    className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2 px-4 rounded-lg transition-colors flex justify-center items-center gap-2 shadow-sm"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4" /> Tandai Selesai Dikemas
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  )}
+                    {/* Section 2: Siap di-Loading */}
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-800 mb-4">🚛 Siap di-Loading ke Mobil</h3>
+                      {siapLoadingList.length === 0 ? (
+                        <div className="text-center py-4 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                          <p className="text-gray-500 italic text-sm">Tidak ada yang menunggu loading.</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          {siapLoadingList.map((item) => (
+                            <div 
+                              key={item.id} 
+                              className="bg-gray-50 border border-gray-200 rounded-lg p-5 hover:border-blue-300 transition-colors cursor-pointer group"
+                              onClick={() => setSelectedDetail(item)}
+                            >
+                              <div className="flex justify-between items-start mb-3">
+                                <div>
+                                  <h3 className="text-lg font-bold text-blue-700 group-hover:text-blue-800 transition-colors">{item.sekolah}</h3>
+                                  <p className="text-xs text-gray-500 mt-1">
+                                    {item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    onClick={() => setSelectedDetail(item)}
+                                    className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-md transition-colors"
+                                    title="Detail Informasi"
+                                  >
+                                    <Info className="w-4 h-4" />
+                                  </button>
+                                  {hasPermission('delete_distribution') && (
+                                    <button
+                                      onClick={() => handleDeleteDistribution(item.id, item.sekolah)}
+                                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-md transition-colors"
+                                      title="Hapus Data (Tindakan ini permanen)"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                  <span className="bg-green-500 text-white text-xs font-bold px-2 py-1 rounded-full">
+                                    Siap di-Loading
+                                  </span>
+                                </div>
+                              </div>
+                              <p className="text-gray-700 mb-2">
+                                Target Kirim: <span className="font-bold">{item.porsiKecil} Porsi Kecil</span> | <span className="font-bold">{item.porsiBesar} Porsi Besar</span>
+                              </p>
+                              {((item.alergiKecil ?? 0) > 0 || (item.alergiBesar ?? 0) > 0) && (
+                                <p className="text-sm text-red-600 font-bold mb-4">
+                                  Alergi: {item.alergiKecil || 0} Kecil | {item.alergiBesar || 0} Besar
+                                </p>
+                              )}
+                              <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-3">
+                                <button
+                                  onClick={() => handlePrintQR(item)}
+                                  className="bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
+                                  title="Print Label QR"
+                                >
+                                  <Printer className="w-4 h-4" /> Print Label
+                                </button>
+                                <div className="flex-1">
+                                  <LoadingAction item={item} onLoading={handleProsesLoading} />
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -4237,6 +4458,13 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                   <Trash2 className="w-4 h-4" />
                                 </button>
                               )}
+                              <button
+                                onClick={() => handleProsesSampaiLokasi(item.id, item.sekolah)}
+                                className="p-1.5 text-green-600 hover:bg-green-50 rounded-md transition-colors"
+                                title="Tiba di Lokasi"
+                              >
+                                <MapPin className="w-4 h-4" />
+                              </button>
                               {item.updatedAt?.toDate && (new Date().getTime() - item.updatedAt.toDate().getTime()) / (1000 * 60) > 180 && (
                                 <div className="flex items-center gap-2">
                                   <span className="bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full animate-bounce">
@@ -4282,7 +4510,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                               />
                             </div>
                             <div>
-                              <label className="block text-sm font-medium text-gray-700 mb-1">Tray Besar Kembali:</label>
+                              <label className="block text-sm font-medium text-gray-700 mb-1">Tray Besar Food Tray Kembali:</label>
                               <input
                                 type="number"
                                 min="0"
@@ -4322,6 +4550,156 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                 </div>
 
                 {/* Laporan Akhir */}
+                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
+                    <h2 className="text-xl font-bold text-gray-800">Rekapitulasi Global & Food Tray Kembali</h2>
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={handleShare} className="flex items-center gap-2 px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition-colors shadow-sm">
+                        <Share2 className="w-4 h-4" /> Bagikan
+                      </button>
+                      <button onClick={handleDownloadPDF} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm">
+                        <Download className="w-4 h-4" /> Cetak PDF
+                      </button>
+                      <button onClick={handleDownloadDailySummary} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm">
+                        <Download className="w-4 h-4" /> Ringkasan Harian
+                      </button>
+                      <button onClick={handleDownloadAllIndividualPDFs} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm">
+                        <Files className="w-4 h-4" /> Cetak PDF (Terpisah)
+                      </button>
+                    </div>
+                  </div>
+                  
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+                    <div className="bg-gradient-to-br from-indigo-600 to-blue-700 px-4 py-2 rounded-xl shadow-md text-white flex items-center gap-3">
+                      <Files className="w-5 h-5 opacity-80" />
+                      <div>
+                        <p className="text-[10px] font-bold uppercase opacity-70">Total Bersih Keseluruhan (Non-Alergi)</p>
+                        <p className="text-xl font-black">{distributions.reduce((acc, d) => 
+                          acc + 
+                          (Number(d.porsiKecil) || 0) + 
+                          (Number(d.porsiBesar) || 0) + 
+                          (Number(d.tendikKecil) || 0) + 
+                          (Number(d.tendikBesar) || 0) + 
+                          (Number(d.balita) || 0) + 
+                          (Number(d.bumil) || 0) + 
+                          (Number(d.busui) || 0) + 
+                          (Number(d.kader) || 0) - 
+                          ((Number(d.alergiKecil) || 0) + (Number(d.alergiBesar) || 0)), 0).toLocaleString('id-ID')}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
+                    <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100">
+                      <p className="text-xs text-indigo-500 font-bold uppercase mb-1">Total Tray Dikirim (Bersih - Food Tray Kembali Selesai)</p>
+                      <p className="text-sm font-semibold text-gray-700">Kecil: <span className="text-xl font-bold text-indigo-700">{distributions.filter(d => ['LOADING_SELESAI', 'RETUR_SELESAI'].includes(d.status)).reduce((acc, d) => acc + ((Number(d.porsiKecil) || 0) - ((Number(d.alergiKecil) || 0) || 0)), 0)}</span></p>
+                      <p className="text-sm font-semibold text-gray-700">Besar: <span className="text-xl font-bold text-indigo-700">{distributions.filter(d => ['LOADING_SELESAI', 'RETUR_SELESAI'].includes(d.status)).reduce((acc, d) => acc + ((Number(d.porsiBesar) || 0) - ((Number(d.alergiBesar) || 0) || 0)), 0)}</span></p>
+                    </div>
+                    <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+                      <p className="text-xs text-emerald-500 font-bold uppercase mb-1">Total Food Tray Kembali</p>
+                      <p className="text-sm font-semibold text-gray-700">Kecil: <span className="text-xl font-bold text-emerald-700">{distributions.filter(d => d.status === 'RETUR_SELESAI').reduce((acc, d) => acc + (d.returKecil || 0), 0)}</span></p>
+                      <p className="text-sm font-semibold text-gray-700">Besar: <span className="text-xl font-bold text-emerald-700">{distributions.filter(d => d.status === 'RETUR_SELESAI').reduce((acc, d) => acc + (d.returBesar || 0), 0)}</span></p>
+                    </div>
+                    <div className="bg-orange-50 p-4 rounded-xl border border-orange-100">
+                      <p className="text-xs text-orange-500 font-bold uppercase mb-1">Selisih (Tertinggal)</p>
+                      <p className="text-sm font-semibold text-gray-700 lg:flex items-center gap-2">
+                        Kecil: <span className="text-xl font-bold text-orange-700">{Math.abs(distributions.filter(d => d.status === 'RETUR_SELESAI').reduce((acc, d) => acc + (d.selisihKecil || 0), 0))}</span>
+                      </p>
+                      <p className="text-sm font-semibold text-gray-700 lg:flex items-center gap-2">
+                        Besar: <span className="text-xl font-bold text-orange-700">{Math.abs(distributions.filter(d => d.status === 'RETUR_SELESAI').reduce((acc, d) => acc + (d.selisihBesar || 0), 0))}</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <RotateCcw className="w-5 h-5 text-red-500" />
+                    Daftar Tray Tertinggal (Membutuhkan Pengembalian Esok Hari)
+                  </h3>
+                  
+                  {tertinggalList.length === 0 ? (
+                    <div className="text-center py-6 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                      <p className="text-gray-500 italic">Tidak ada catatan food tray tertinggal.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {tertinggalList.map(item => (
+                        <div key={item.id} className="bg-red-50 border border-red-200 rounded-lg p-5">
+                          <div className="flex justify-between items-start mb-3">
+                            <div>
+                              <h3 className="text-md font-bold text-red-800">{item.sekolah}</h3>
+                              <p className="text-xs text-red-600 mt-1">
+                                Dikirim tanggal: {item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString('id-ID') : '-'}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm font-bold text-gray-700">Sisa belum kembali:</p>
+                              <p className="text-xs text-red-700 font-medium">{item.porsiKecil - (item.returKecil || 0)} Kecil | {item.porsiBesar - (item.returBesar || 0)} Besar</p>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 my-4">
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-1">Tambah Tray Kecil Kembali:</label>
+                              <input
+                                type="number"
+                                min="0"
+                                max={item.porsiKecil - (item.returKecil || 0)}
+                                value={tertinggalInputs[item.id]?.kecil || ''}
+                                onChange={(e) => setTertinggalInputs(prev => ({ ...prev, [item.id]: { ...prev[item.id], kecil: e.target.value.replace(/[^0-9]/g, '') } }))}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+                                placeholder={`Maks: ${item.porsiKecil - (item.returKecil || 0)}`}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-1">Tambah Tray Besar Kembali:</label>
+                              <input
+                                type="number"
+                                min="0"
+                                max={item.porsiBesar - (item.returBesar || 0)}
+                                value={tertinggalInputs[item.id]?.besar || ''}
+                                onChange={(e) => setTertinggalInputs(prev => ({ ...prev, [item.id]: { ...prev[item.id], besar: e.target.value.replace(/[^0-9]/g, '') } }))}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+                                placeholder={`Maks: ${item.porsiBesar - (item.returBesar || 0)}`}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-4">
+                            <button
+                              onClick={() => handleKembalikanTertinggal(item)}
+                              disabled={tertinggalStatus[item.id] === 'loading'}
+                              className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold py-2 px-4 rounded-lg transition-colors flex justify-center items-center gap-2"
+                            >
+                              {tertinggalStatus[item.id] === 'loading' ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                              {tertinggalStatus[item.id] === 'loading' ? 'Memproses...' : 'Kembalikan Food Tray'}
+                            </button>
+                            {tertinggalStatus[item.id] === 'success' && (
+                              <span className="text-green-600 font-medium flex items-center gap-1 text-sm animate-in fade-in slide-in-from-left-2">
+                                <CheckCircle2 className="w-4 h-4" /> Berhasil!
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB: REPORTING */}
+            {activeTab === 'reporting' && hasPermission('view_reporting') && (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800">Laporan Performance Distribusi</h2>
+                    <p className="text-gray-500">Ketepatan waktu, tingkat retur, dan efisiensi siklus pengiriman</p>
+                  </div>
+                  <div className="bg-blue-100 p-3 rounded-full text-blue-600">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                </div>
+                <ReportingModule distributions={distributions} />
               </div>
             )}
 
@@ -4332,22 +4710,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                 <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b pb-4 gap-4">
                     <h2 className="text-xl font-bold text-gray-800">Monitoring Distribusi & Menu Hari Ini</h2>
-                    {distributions.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        <button onClick={handleShare} className="flex items-center gap-2 px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition-colors">
-                          <Share2 className="w-4 h-4" /> Bagikan
-                        </button>
-                        <button onClick={handleDownloadPDF} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
-                          <Download className="w-4 h-4" /> Cetak PDF
-                        </button>
-                        <button onClick={handleDownloadDailySummary} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
-                          <Download className="w-4 h-4" /> Ringkasan Harian
-                        </button>
-                        <button onClick={handleDownloadAllIndividualPDFs} className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
-                          <Files className="w-4 h-4" /> Cetak PDF (Terpisah)
-                        </button>
-                      </div>
-                    )}
+                    {/* Buttons moved to Tab 3 */}
                   </div>
 
                   {/* Menu Display */}
@@ -4377,289 +4740,30 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                       </div>
                     </div>
                   </div>
-                </div>
-
-
-                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-                  <div className="flex justify-between items-center mb-6">
-                    <div>
-                      <h2 className="text-xl font-bold text-gray-800">Dashboard Monitoring Real-Time</h2>
-                      <p className="text-gray-600">Pantau status distribusi dari Dapur hingga Retur Selesai</p>
-                    </div>
-                    <div className="flex items-center gap-2 bg-blue-50 text-blue-700 px-3 py-1 rounded-full text-xs font-bold">
-                      <div className="w-2 h-2 bg-blue-600 rounded-full animate-ping" /> Live Monitoring
-                    </div>
-                  </div>
-
-                  <div className="flex gap-4 mb-6">
-                    <input
-                      type="text"
-                      placeholder="Cari sekolah..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="border p-2 rounded-lg w-full"
-                    />
-                    <select
-                      value={filterStatus}
-                      onChange={(e) => setFilterStatus(e.target.value as DistributionStatus | 'ALL')}
-                      className="border p-2 rounded-lg"
-                    >
-                      <option value="ALL">Semua Status</option>
-                      <option value="PEMORSIAN_SELESAI">Pemorsian Selesai</option>
-                      <option value="PENGEMASAN_SELESAI">Pengemasan Selesai</option>
-                      <option value="LOADING_SELESAI">Loading Selesai</option>
-                      <option value="RETUR_SELESAI">Retur Selesai</option>
-                    </select>
-                  </div>
-
-                  {distributions.filter(item => 
-                    (filterStatus === 'ALL' || item.status === filterStatus) &&
-                    (searchQuery === '' || item.sekolah.toLowerCase().includes(searchQuery.toLowerCase()))
-                  ).length === 0 ? (
-                    <div className="text-center py-12 bg-gray-50 rounded-lg border border-dashed border-gray-300">
-                      <p className="text-gray-500 italic">Belum ada data distribusi untuk dipantau.</p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-6">
-                      {distributions.filter(item => 
-                        (filterStatus === 'ALL' || item.status === filterStatus) &&
-                        (searchQuery === '' || item.sekolah.toLowerCase().includes(searchQuery.toLowerCase()))
-                      ).map((item) => (
-                        <div key={item.id} className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
-                          <div className="bg-gray-50 px-5 py-3 border-b border-gray-200 flex justify-between items-center">
-                            <div>
-                              <h3 className="text-lg font-bold text-blue-700">{item.sekolah}</h3>
-                              <p className="text-xs text-gray-500">PIC: {item.picSekolah || '-'} / {item.pic3B || '-'}</p>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() => handleShareDistribution(item)}
-                                className="p-1.5 text-green-600 hover:bg-green-50 rounded-md transition-colors"
-                                title="Bagikan"
-                              >
-                                <Share2 className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => setSelectedDetail(item)}
-                                className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-md transition-colors"
-                                title="Detail"
-                              >
-                                <Info className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-                          <div className="p-5">
-                            {/* Progress Stepper */}
-                            <div className="relative flex justify-between items-center mb-8">
-                              {/* Line Background */}
-                              <div className="absolute top-1/2 left-0 w-full h-0.5 bg-gray-200 -translate-y-1/2 z-0" />
-                              
-                              {/* Step 1: Pemorsian */}
-                              <div className="relative z-10 flex flex-col items-center">
-                                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                                  ['PEMORSIAN_SELESAI', 'PENGEMASAN_SELESAI', 'LOADING_SELESAI', 'RETUR_SELESAI'].includes(item.status) 
-                                  ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-500'
-                                }`}>
-                                  1
-                                </div>
-                                <span className="text-[10px] mt-1 font-bold text-gray-600">Pemorsian</span>
-                                <span className="text-[9px] font-bold text-blue-600 uppercase">{
-                                  ['PEMORSIAN_SELESAI', 'PENGEMASAN_SELESAI', 'LOADING_SELESAI', 'RETUR_SELESAI'].includes(item.status) ? 'Selesai' : 'Proses'
-                                }</span>
-                              </div>
-
-                              {/* Step 2: Pengemasan */}
-                              <div className="relative z-10 flex flex-col items-center">
-                                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                                  ['PENGEMASAN_SELESAI', 'LOADING_SELESAI', 'RETUR_SELESAI'].includes(item.status) 
-                                  ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-500'
-                                }`}>
-                                  2
-                                </div>
-                                <span className="text-[10px] mt-1 font-bold text-gray-600">Pengemasan</span>
-                              </div>
-
-                              {/* Step 3: Loading */}
-                              <div className="relative z-10 flex flex-col items-center">
-                                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                                  ['LOADING_SELESAI', 'RETUR_SELESAI'].includes(item.status) 
-                                  ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-500'
-                                }`}>
-                                  3
-                                </div>
-                                <span className="text-[10px] mt-1 font-bold text-gray-600">Loading</span>
-                              </div>
-
-                              {/* Step 4: Pengiriman */}
-                              <div className="relative z-10 flex flex-col items-center">
-                                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                                  item.status === 'RETUR_SELESAI' 
-                                  ? 'bg-green-600 text-white' : (item.status === 'LOADING_SELESAI' ? 'bg-blue-600 text-white animate-pulse' : 'bg-gray-200 text-gray-500')
-                                }`}>
-                                  4
-                                </div>
-                                <span className="text-[10px] mt-1 font-bold text-gray-600">Pengiriman</span>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-center">
-                              <div className="bg-gray-50 p-2 rounded-lg border border-gray-100">
-                                <p className="text-[10px] text-gray-500 uppercase font-bold">Status Pemorsian</p>
-                                <p className="text-xs font-bold text-blue-700 mt-1">
-                                  {(() => {
-                                    const asisten = asistenLapanganList.find(a => a.nama_lokasi === item.sekolah);
-                                    if (asisten) {
-                                      const pemorsian = pemorsianList.find(p => p.lokasi_id === asisten.id);
-                                      return pemorsian?.status === 'selesai' ? 'Selesai' : 'Belum';
-                                    }
-                                    return ['PEMORSIAN_SELESAI', 'PENGEMASAN_SELESAI', 'LOADING_SELESAI', 'RETUR_SELESAI'].includes(item.status) ? 'Selesai' : 'Belum';
-                                  })()}
-                                </p>
-                              </div>
-                              <div className="bg-gray-50 p-2 rounded-lg border border-gray-100">
-                                <p className="text-[10px] text-gray-500 uppercase font-bold">Status Saat Ini</p>
-                                <p className="text-xs font-bold text-blue-700 mt-1">
-                                  {item.status === 'PEMORSIAN_SELESAI' ? 'Sedang Dikemas' :
-                                   item.status === 'PENGEMASAN_SELESAI' ? 'Siap Loading' :
-                                   item.status === 'LOADING_SELESAI' ? 'Dalam Pengiriman' : 'Selesai'}
-                                </p>
-                              </div>
-                              <div className="bg-gray-50 p-2 rounded-lg border border-gray-100">
-                                <p className="text-[10px] text-gray-500 uppercase font-bold">Estimasi Tiba</p>
-                                <p className="text-xs font-bold text-gray-800 mt-1">{item.estimasiPengiriman || '-'}</p>
-                              </div>
-                              <div className="bg-gray-50 p-2 rounded-lg border border-gray-100">
-                                <p className="text-[10px] text-gray-500 uppercase font-bold">Porsi (K/B)</p>
-                                <p className="text-xs font-bold text-gray-800 mt-1">
-                                  {item.porsiKecil} / {item.porsiBesar}
-                                  {((item.alergiKecil ?? 0) > 0 || (item.alergiBesar ?? 0) > 0) && (
-                                    <span className="text-red-600 block text-[9px]">Alergi: {item.alergiKecil || 0}/{item.alergiBesar || 0}</span>
-                                  )}
-                                </p>
-                              </div>
-                              <div className="bg-gray-50 p-2 rounded-lg border border-gray-100">
-                                <p className="text-[10px] text-gray-500 uppercase font-bold">Update Terakhir</p>
-                                <p className="text-xs font-bold text-gray-800 mt-1">
-                                  {item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
-                                </p>
-                              </div>
-                            </div>
-                            
-                            {/* WhatsApp Notification Buttons */}
-                            <div className="mt-4 flex flex-wrap justify-end gap-2">
-                              {(item.status === 'PEMORSIAN_SELESAI' || item.status === 'PENGEMASAN_SELESAI') && (
-                                <button
-                                  onClick={() => {
-                                    const text = `Halo Tim Distribusi, tugas pengiriman baru untuk ${item.sekolah} telah siap. Total: ${item.porsiKecil} porsi kecil, ${item.porsiBesar} porsi besar. Mohon segera diproses.`;
-                                    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
-                                  }}
-                                  className="bg-green-500 hover:bg-green-600 text-white text-xs font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
-                                >
-                                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
-                                  Tugaskan via WA
-                                </button>
-                              )}
-
-                              {item.status === 'LOADING_SELESAI' && (
-                                <>
-                                  <a
-                                    href={`https://wa.me/${item.picPhone ? item.picPhone.replace(/^0/, '62') : ''}?text=${encodeURIComponent(`Halo PIC ${item.picSekolah || ''}, paket makanan sejumlah ${item.porsiKecil} porsi kecil dan ${item.porsiBesar} porsi besar sedang dalam pengiriman. Estimasi tiba: ${item.estimasiPengiriman || '-'}. Terima kasih.`)}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="bg-green-500 hover:bg-green-600 text-white text-xs font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
-                                    onClick={(e) => {
-                                      if (!item.picPhone) {
-                                        e.preventDefault();
-                                        const phone = prompt('Masukkan nomor WhatsApp PIC (contoh: 08123456789):');
-                                        if (phone) {
-                                          window.open(`https://wa.me/${phone.replace(/^0/, '62')}?text=${encodeURIComponent(`Halo PIC ${item.picSekolah || ''}, paket makanan sejumlah ${item.porsiKecil} porsi kecil dan ${item.porsiBesar} porsi besar sedang dalam pengiriman. Estimasi tiba: ${item.estimasiPengiriman || '-'}. Terima kasih.`)}`, '_blank');
-                                        }
-                                      }
-                                    }}
-                                  >
-                                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
-                                    Konfirmasi via WA
-                                  </a>
-                                  
-                                  <button
-                                    onClick={() => {
-                                      const phone = item.picPhone ? item.picPhone.replace(/^0/, '62') : '';
-                                      const text = `Halo PIC ${item.picSekolah || ''}, mengingatkan untuk proses retur ompreng dari ${item.sekolah}. Mohon segera disiapkan agar tim distribusi kami dapat mengambilnya tepat waktu. Terima kasih.`;
-                                      if (phone) {
-                                        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
-                                      } else {
-                                        const inputPhone = prompt('Masukkan nomor WhatsApp PIC (contoh: 08123456789):');
-                                        if (inputPhone) {
-                                          window.open(`https://wa.me/${inputPhone.replace(/^0/, '62')}?text=${encodeURIComponent(text)}`, '_blank');
-                                        }
-                                      }
-                                    }}
-                                    className="bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
-                                  >
-                                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
-                                    Ingatkan Retur
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-                  <h2 className="text-xl font-bold text-gray-800 mb-2">Kotak Saran & Masukan</h2>
-                  <p className="text-gray-600 mb-4">Silakan kirimkan saran, masukan, atau keluhan terkait distribusi hari ini.</p>
-                  <form onSubmit={handleFeedbackSubmit} className="space-y-4">
-                    <textarea
-                      value={feedbackMessage}
-                      onChange={(e) => setFeedbackMessage(e.target.value)}
-                      required
-                      minLength={5}
-                      maxLength={1000}
-                      rows={4}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none resize-none"
-                      placeholder="Tulis pesan Anda di sini..."
-                    ></textarea>
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={isSubmittingFeedback}
-                        className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition-colors disabled:bg-blue-400 flex items-center gap-2"
-                      >
-                        {isSubmittingFeedback ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                        {isSubmittingFeedback ? 'Mengirim...' : 'Kirim Pesan'}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-
-                {/* Feedback List for specific roles */}
-                {['admin', 'asisten_lapangan', 'ahli_gizi', 'kepala_sppg', 'mitra_sppg', 'pic_sekolah'].includes(userRole as string) && (
-                  <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-                    <h2 className="text-xl font-bold text-gray-800 mb-4">Daftar Saran & Masukan</h2>
-                    {feedbacksList.length === 0 ? (
-                      <p className="text-gray-500 italic">Belum ada saran dan masukan.</p>
-                    ) : (
-                      <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
-                        {feedbacksList.map(fb => (
-                          <div key={fb.id} className="bg-gray-50 p-4 rounded-lg border border-gray-200">
-                            <div className="flex justify-between items-start mb-2">
-                              <span className="font-bold text-blue-700">{fb.authorName || 'Anonim'}</span>
-                              <span className="text-xs text-gray-500">
-                                {fb.createdAt?.toDate ? fb.createdAt.toDate().toLocaleString('id-ID') : ''}
-                              </span>
-                            </div>
-                            <p className="text-gray-700 text-sm whitespace-pre-wrap">{fb.message}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+                <MonitoringDashboard 
+                  distributions={distributions}
+                  searchQuery={searchQuery}
+                  setSearchQuery={setSearchQuery}
+                  filterStatus={filterStatus}
+                  setFilterStatus={setFilterStatus}
+                  setSelectedDetail={setSelectedDetail}
+                  hasPermission={hasPermission}
+                  handleProsesSampaiLokasi={handleProsesSampaiLokasi}
+                  asistenLapanganList={asistenLapanganList}
+                  pemorsianList={pemorsianList}
+                  setActiveTab={setActiveTab}
+                />
+                <FeedbackModule 
+                  handleFeedbackSubmit={handleFeedbackSubmit}
+                  feedbackMessage={feedbackMessage}
+                  setFeedbackMessage={setFeedbackMessage}
+                  isSubmittingFeedback={isSubmittingFeedback}
+                  userRole={userRole}
+                  feedbacksList={feedbacksList}
+                />
               </div>
-            )}
+            </div>
+          )}
             {/* TAB 4: USERS MANAGEMENT & SETTINGS */}
             {activeTab === 'users' && (hasPermission('manage_users') || hasPermission('manage_settings')) && (
               <div className="space-y-6">
@@ -4689,6 +4793,79 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                           />
                         </div>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-bold text-gray-700 mb-1">Hari Operasional</label>
+                        <div className="flex flex-wrap gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                          {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map(day => (
+                            <label key={day} className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={operationalDays.includes(day)}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setOperationalDays([...operationalDays, day]);
+                                  } else {
+                                    setOperationalDays(operationalDays.filter(d => d !== day));
+                                  }
+                                }}
+                                className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+                              />
+                              <span className="text-sm font-medium text-gray-700">{day}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                        <h3 className="text-sm font-bold text-blue-800 mb-4 flex items-center gap-2">
+                          <TrendingUp className="w-4 h-4" /> Bonus Payroll Khusus Hari Jumat
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-bold text-blue-600 uppercase mb-1">Bonus Relawan (Rp)</label>
+                            <input
+                              type="number"
+                              value={incentiveConfig.fridayBonusRelawan || ""}
+                              onChange={(e) => setIncentiveConfig({ ...incentiveConfig, fridayBonusRelawan: parseInt(e.target.value) || 0 })}
+                              className="w-full px-4 py-2 border border-blue-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                              placeholder="Contoh: 10000"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-blue-600 uppercase mb-1">Bonus PIC (Rp)</label>
+                            <input
+                              type="number"
+                              value={incentiveConfig.fridayBonusPIC || ""}
+                              onChange={(e) => setIncentiveConfig({ ...incentiveConfig, fridayBonusPIC: parseInt(e.target.value) || 0 })}
+                              className="w-full px-4 py-2 border border-blue-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                              placeholder="Contoh: 15000"
+                            />
+                          </div>
+                        </div>
+                        <p className="text-[10px] text-blue-500 mt-2 italic">Bonus ini akan otomatis ditambahkan ke relawan dengan jabatan &quot;Relawan&quot; atau &quot;PIC&quot; khusus pada hari Jumat.</p>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-bold text-gray-700 mb-1">Nomor WhatsApp Tim Distribusi</label>
+                        <input
+                          type="text"
+                          placeholder="Contoh: 628123456789"
+                          value={distribusiWhatsApp}
+                          onChange={(e) => setDistribusiWhatsApp(e.target.value)}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">Gunakan format internasional tanpa tanda + (contoh: 62812...)</p>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-bold text-gray-700 mb-1">Nomor WhatsApp Kepala SPPG</label>
+                        <input
+                          type="text"
+                          placeholder="Contoh: 628123456789"
+                          value={kepalaSppgWhatsApp}
+                          onChange={(e) => setKepalaSppgWhatsApp(e.target.value)}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                        />
                       </div>
                       <button
                         onClick={handleSaveSettings}
@@ -4741,11 +4918,11 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                             >
                               {Object.keys(DEFAULT_ROLES).map(role => (
-                                <option key={role} value={role}>{role.replace('_', ' ').toUpperCase()}</option>
+                                <option key={role} value={role}>{role === 'pic_kader' ? 'PIC 3B' : role.replace('_', ' ').toUpperCase()}</option>
                               ))}
                             </select>
                           </div>
-                          {['pic_divisi', 'dapur', 'distribusi_1', 'distribusi_2', 'gudang', 'asisten_lapangan', 'ahli_gizi'].includes(newUserRole) && (
+                          {['pic_divisi', 'dapur', 'distribusi', 'gudang', 'asisten_lapangan', 'ahli_gizi'].includes(newUserRole) && (
                             <div>
                               <label className="block text-sm font-bold text-gray-700 mb-1">Divisi (Opsional)</label>
                               <select
@@ -4775,7 +4952,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                 setEditingUserId(null);
                                 setNewUserEmail('');
                                 setNewUserName('');
-                                setNewUserRole('distribusi_1');
+                                setNewUserRole('distribusi');
                                 setNewUserDivisi('');
                               }}
                               className="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded-lg transition-colors"
@@ -4815,7 +4992,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                     user.role === 'pic_divisi' ? 'bg-yellow-100 text-yellow-700' :
                                     'bg-blue-100 text-blue-700'
                                   }`}>
-                                    {user.role.replace('_', ' ')}
+                                    {user.role === 'pic_kader' ? 'PIC 3B' : user.role.replace('_', ' ')}
                                   </span>
                                   {(user as any).divisi && (
                                     <span className="ml-2 text-xs text-gray-500">({(user as any).divisi})</span>
@@ -5010,7 +5187,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                     </div>
 
                     {/* BULK ACTIONS */}
-                    {selectedDate === new Date().toISOString().split('T')[0] && (
+                    {selectedDate === getWIBDate() && (
                       <div className={`p-4 rounded-xl border flex flex-wrap items-center gap-3 sticky top-0 z-10 shadow-sm transition-colors duration-300 ${selectedRelawanIds.length > 0 ? 'bg-indigo-50 border-indigo-200' : 'bg-blue-50 border-blue-200'}`}>
                         <div className="flex flex-col">
                           <span className={`text-sm font-bold ${selectedRelawanIds.length > 0 ? 'text-indigo-700' : 'text-blue-700'}`}>
@@ -5063,11 +5240,36 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                     )}
 
                     <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
+                      {/* Warning Callout Logic */}
+                      {(() => {
+                        const absensiHariIni = absensiMasukList.filter(a => a.tanggal === selectedDate);
+                        const relawanBermasalahCount = relawanSPPGList
+                          .filter(r => r.status === 'aktif' && (!selectedDivisiMasuk || r.divisi === selectedDivisiMasuk))
+                          .filter(relawan => {
+                            const absensi = absensiHariIni.find(a => a.id_relawan === relawan.id);
+                            return absensi && ((absensi.status === 'terlambat' && absensi.keterlambatan_menit > 15) || absensi.pelanggaran_sop);
+                          }).length;
+
+                        if (relawanBermasalahCount > 0) {
+                          return (
+                            <div className="mb-4 bg-red-50 border border-red-200 shadow-sm rounded-xl p-4 flex items-start gap-3 animation-pulse">
+                              <div className="bg-red-100 p-2 rounded-full">
+                                <AlertTriangle className="w-5 h-5 text-red-600" />
+                              </div>
+                              <div>
+                                <h4 className="font-bold text-red-800">Perhatian: {relawanBermasalahCount} Relawan Memiliki Catatan</h4>
+                                <p className="text-sm text-red-700 mt-1">Terdapat relawan dengan keterlambatan parah (&gt; 15 menit) atau memiliki pelanggaran SOP pada tanggal yang Anda pilih.</p>
+                              </div>
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
                       <div className="flex justify-between items-center mb-6">
                         <h2 className="text-xl font-bold text-gray-800">Absensi Masuk</h2>
                         <div className="flex items-center gap-2">
-                          <button onClick={handleExportAbsensiMasukCSV} className="px-3 py-1 bg-green-100 text-green-700 rounded-lg text-sm font-bold hover:bg-green-200 transition-colors flex items-center gap-1">
-                            <Download className="w-4 h-4" /> CSV
+                          <button onClick={handleExportAbsensiMasukExcel} className="px-3 py-1 bg-green-100 text-green-700 rounded-lg text-sm font-bold hover:bg-green-200 transition-colors flex items-center gap-1">
+                            <Download className="w-4 h-4" /> Excel
                           </button>
                           <button onClick={handleExportAbsensiMasukPDF} className="px-3 py-1 bg-red-100 text-red-700 rounded-lg text-sm font-bold hover:bg-red-200 transition-colors flex items-center gap-1">
                             <Download className="w-4 h-4" /> PDF
@@ -5143,33 +5345,43 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                     <td className="p-3 border-b text-sm truncate max-w-[100px]">{relawan.divisi}</td>
                                     <td className="p-3 border-b">
                                       {absensi ? (
-                                        <div className="flex items-center gap-2">
-                                          <span className={`px-2 py-1 rounded-full text-xs font-bold ${
-                                            absensi.status === 'hadir' ? 'bg-green-100 text-green-700' :
-                                            absensi.status === 'terlambat' ? 'bg-yellow-100 text-yellow-700' :
-                                            absensi.status === 'izin' ? 'bg-blue-100 text-blue-700' :
-                                            'bg-red-100 text-red-700'
-                                          }`}>
-                                            {absensi.status.toUpperCase()}
-                                            {absensi.keterlambatan_menit > 0 && ` (${absensi.keterlambatan_menit}m)`}
-                                          </span>
-                                          {absensi.foto_face && (
-                                            <button 
-                                              onClick={() => window.open(absensi.foto_face, '_blank')}
-                                              className="p-1 bg-blue-50 text-blue-600 rounded hover:bg-blue-100 transition-colors"
-                                              title="Lihat Foto Verifikasi"
-                                            >
-                                              <Camera className="w-3 h-3" />
-                                            </button>
-                                          )}
-                                          {absensi.lokasi && (
-                                            <button 
-                                              onClick={() => window.open(`https://www.google.com/maps?q=${absensi.lokasi?.lat},${absensi.lokasi?.lng}`, '_blank')}
-                                              className="p-1 bg-green-50 text-green-600 rounded hover:bg-green-100 transition-colors"
-                                              title="Lihat Lokasi Verifikasi"
-                                            >
-                                              <MapPin className="w-3 h-3" />
-                                            </button>
+                                        <div className="flex flex-col gap-1">
+                                          <div className="flex items-center gap-2">
+                                            <span className={`px-2 py-1 rounded-full text-xs font-bold ${
+                                              absensi.status === 'hadir' ? 'bg-green-100 text-green-700' :
+                                              absensi.status === 'terlambat' ? 'bg-yellow-100 text-yellow-700' :
+                                              absensi.status === 'izin' ? 'bg-blue-100 text-blue-700' :
+                                              'bg-red-100 text-red-700'
+                                            }`}>
+                                              {absensi.status.toUpperCase()}
+                                              {absensi.keterlambatan_menit > 0 && ` (${absensi.keterlambatan_menit}m)`}
+                                            </span>
+                                            {absensi.foto_face && (
+                                              <button 
+                                                onClick={() => window.open(absensi.foto_face, '_blank')}
+                                                className="p-1 bg-blue-50 text-blue-600 rounded hover:bg-blue-100 transition-colors"
+                                                title="Lihat Foto Verifikasi"
+                                              >
+                                                <Camera className="w-3 h-3" />
+                                              </button>
+                                            )}
+                                            {absensi.lokasi && (
+                                              <button 
+                                                onClick={() => window.open(`https://www.google.com/maps?q=${absensi.lokasi?.lat},${absensi.lokasi?.lng}`, '_blank')}
+                                                className="p-1 bg-green-50 text-green-600 rounded hover:bg-green-100 transition-colors"
+                                                title="Lihat Lokasi Verifikasi"
+                                              >
+                                                <MapPin className="w-3 h-3" />
+                                              </button>
+                                            )}
+                                          </div>
+                                          {((absensi.status === 'terlambat' && absensi.keterlambatan_menit > 15) || absensi.pelanggaran_sop) && (
+                                            <div className="flex items-center gap-1 mt-1 text-[10px] text-red-600 font-bold bg-red-50 px-2 py-1 rounded border border-red-100 w-fit">
+                                              <AlertTriangle className="w-3 h-3" />
+                                              {absensi.status === 'terlambat' && absensi.keterlambatan_menit > 15 && <span>Terlambat Parah</span>}
+                                              {absensi.status === 'terlambat' && absensi.keterlambatan_menit > 15 && absensi.pelanggaran_sop && <span> &amp; </span>}
+                                              {absensi.pelanggaran_sop && <span>Pelanggaran SOP</span>}
+                                            </div>
                                           )}
                                         </div>
                                       ) : (
@@ -5184,7 +5396,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                         <span className="text-xs text-red-600 font-medium bg-red-50 px-2 py-1 rounded border border-red-100 italic">
                                           {absensi.pelanggaran_sop}
                                         </span>
-                                      ) : !absensi && selectedDate === new Date().toISOString().split('T')[0] ? (
+                                      ) : !absensi && selectedDate === getWIBDate() ? (
                                         <div className="flex flex-col gap-1">
                                           <select 
                                             id={`sop-${relawan.id}`}
@@ -5197,7 +5409,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                       ) : '-'}
                                     </td>
                                     <td className="p-3 border-b text-center">
-                                      {!absensi && selectedDate === new Date().toISOString().split('T')[0] && (
+                                      {!absensi && selectedDate === getWIBDate() && (
                                         <div className="flex justify-center gap-1">
                                           <button 
                                             onClick={() => {
@@ -5269,8 +5481,8 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                             <option value="Maghrib">Maghrib</option>
                             <option value="Isya">Isya</option>
                           </select>
-                          <button onClick={handleExportAbsensiSholatCSV} className="px-3 py-1 bg-green-100 text-green-700 rounded-lg text-sm font-bold hover:bg-green-200 transition-colors flex items-center gap-1">
-                            <Download className="w-4 h-4" /> CSV
+                          <button onClick={handleExportAbsensiSholatExcel} className="px-3 py-1 bg-green-100 text-green-700 rounded-lg text-sm font-bold hover:bg-green-200 transition-colors flex items-center gap-1">
+                            <Download className="w-4 h-4" /> Excel
                           </button>
                           <button onClick={handleExportAbsensiSholatPDF} className="px-3 py-1 bg-red-100 text-red-700 rounded-lg text-sm font-bold hover:bg-red-200 transition-colors flex items-center gap-1">
                             <Download className="w-4 h-4" /> PDF
@@ -5384,7 +5596,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                       {absensi?.waktu_input?.toDate ? absensi.waktu_input.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
                                     </td>
                                     <td className="p-3 border-b text-center">
-                                      {!absensi && selectedDate === new Date().toISOString().split('T')[0] && (
+                                      {!absensi && selectedDate === getWIBDate() && (
                                         <div className="flex justify-center gap-2">
                                           <select 
                                             onChange={(e) => {
@@ -5421,9 +5633,9 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                       <div className="h-64">
                         <ResponsiveContainer width="100%" height="100%">
                           <LineChart data={Array.from({ length: 7 }, (_, i) => {
-                            const d = new Date();
+                            const d = getWIBNow();
                             d.setDate(d.getDate() - (6 - i));
-                            const dateStr = d.toISOString().split('T')[0];
+                            const dateStr = getWIBDate(d);
                             return {
                               date: dateStr.split('-')[2],
                               hadir: absensiMasukList.filter(a => a.tanggal === dateStr && a.status === 'hadir' && (!selectedDivisiRekap || a.divisi === selectedDivisiRekap)).length,
@@ -5779,7 +5991,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                           </table>
                         </div>
                         <div className="mt-8 pt-6 border-t border-gray-100 text-center">
-                          <p className="text-[10px] text-gray-400 italic">Laporan ini dihasilkan secara otomatis oleh Sistem SPPG PURWOREJO 4 pada {new Date().toLocaleString('id-ID')}</p>
+                          <p className="text-[10px] text-gray-400 italic">Laporan ini dihasilkan secara otomatis oleh Sistem SPPG PURWOREJO 4 pada {new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</p>
                         </div>
                       </div>
 
@@ -5966,6 +6178,9 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                             <select value={relawanSPPGForm.jabatan} onChange={(e) => setRelawanSPPGForm({...relawanSPPGForm, jabatan: e.target.value as any})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
                               <option value="Relawan">Relawan</option>
                               <option value="PIC">PIC</option>
+                              <option value="PIC Sekolah">PIC Sekolah</option>
+                              <option value="Kader 3B">Kader 3B</option>
+                              <option value="PIC 3B">PIC 3B</option>
                             </select>
                           </div>
                           <div>
@@ -6037,8 +6252,8 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                       {activeMgmtSubTab === 'pic_kader' && (
                         <>
                           <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1">Nama Kader</label>
-                            <input type="text" value={picKaderForm.nama_kader} onChange={(e) => setPicKaderForm({...picKaderForm, nama_kader: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Nama Kader" required />
+                            <label className="block text-sm font-bold text-gray-700 mb-1">Nama 3B</label>
+                            <input type="text" value={picKaderForm.nama_kader} onChange={(e) => setPicKaderForm({...picKaderForm, nama_kader: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Nama 3B" required />
                           </div>
                           <div>
                             <label className="block text-sm font-bold text-gray-700 mb-1">Area Tugas</label>
@@ -6386,12 +6601,15 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
               <InventoryManagement />
             )}
 
+            {activeTab === 'minyak' && hasPermission('manage_minyak') && (
+              <MinyakManagement />
+            )}
+
             {activeTab === 'akuntansi' && (hasPermission('manage_akuntansi') || hasPermission('manage_minyak') || hasPermission('manage_payroll')) && (
               <div className="space-y-6">
                 <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-200 overflow-x-auto">
                   <div className="flex gap-2 min-w-max">
                     {[
-                      ...(hasPermission('manage_minyak') || hasPermission('manage_akuntansi') ? [{ id: 'minyak', label: 'Penjualan Minyak', icon: BarChart3 }] : []),
                       ...(hasPermission('manage_payroll') || hasPermission('manage_akuntansi') ? [{ id: 'payroll', label: 'Payroll', icon: ClipboardList }] : [])
                     ].map((tab) => (
                       <button
@@ -6407,151 +6625,6 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                     ))}
                   </div>
                 </div>
-
-                {activeAkuntansiSubTab === 'minyak' && (hasPermission('manage_minyak') || hasPermission('manage_akuntansi')) && (
-                  <div className="space-y-6">
-                    {/* Summary Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-                        <p className="text-sm font-bold text-gray-500 uppercase mb-1">Total Penjualan</p>
-                        <p className="text-2xl font-black text-blue-600">
-                          Rp {minyakList.reduce((acc, curr) => acc + (curr.total_penjualan || 0), 0).toLocaleString('id-ID')}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-2">Dari {minyakList.length} transaksi</p>
-                      </div>
-                      <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-                        <p className="text-sm font-bold text-gray-500 uppercase mb-1">Total Pengeluaran</p>
-                        <p className="text-2xl font-black text-red-600">
-                          Rp {minyakList.reduce((acc, curr) => acc + (curr.pengeluaran || 0), 0).toLocaleString('id-ID')}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-2">Biaya operasional & logistik</p>
-                      </div>
-                      <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-                        <p className="text-sm font-bold text-gray-500 uppercase mb-1">Total Hasil Bersih</p>
-                        <p className="text-2xl font-black text-green-600">
-                          Rp {minyakList.reduce((acc, curr) => acc + (curr.hasil_bersih || 0), 0).toLocaleString('id-ID')}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-2">Keuntungan bersih yang diterima</p>
-                      </div>
-                    </div>
-
-                    <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-                      <h2 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
-                        <BarChart3 className="w-6 h-6 text-blue-600" />
-                        Pencatatan Penjualan Minyak Goreng Bekas
-                      </h2>
-                      <form onSubmit={handleMgmtSubmit} className="space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1">Tanggal</label>
-                            <input type="date" value={minyakForm.tanggal} onChange={(e) => setMinyakForm({...minyakForm, tanggal: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1">Jumlah (Liter)</label>
-                            <input type="number" step="0.1" value={minyakForm.jumlah_liter} onChange={(e) => setMinyakForm({...minyakForm, jumlah_liter: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="0.0" required />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1">Harga / Liter</label>
-                            <input type="number" value={minyakForm.harga_per_liter} onChange={(e) => setMinyakForm({...minyakForm, harga_per_liter: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Rp" required />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1">Pengeluaran</label>
-                            <input type="number" value={minyakForm.pengeluaran} onChange={(e) => setMinyakForm({...minyakForm, pengeluaran: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Rp" required />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1">Pembeli</label>
-                            <input type="text" value={minyakForm.pembeli} onChange={(e) => setMinyakForm({...minyakForm, pembeli: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Nama Pembeli" />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1">Keterangan</label>
-                            <input type="text" value={minyakForm.keterangan} onChange={(e) => setMinyakForm({...minyakForm, keterangan: e.target.value})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Catatan tambahan" />
-                          </div>
-                        </div>
-                        
-                        <div className="p-4 bg-blue-50 rounded-lg border border-blue-100 grid grid-cols-1 md:grid-cols-3 gap-4">
-                          <div>
-                            <p className="text-xs text-blue-600 font-bold uppercase">Total Penjualan</p>
-                            <p className="text-xl font-black text-blue-800">Rp {(parseFloat(minyakForm.jumlah_liter || '0') * parseFloat(minyakForm.harga_per_liter || '0')).toLocaleString('id-ID')}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-red-600 font-bold uppercase">Pengeluaran</p>
-                            <p className="text-xl font-black text-red-800">Rp {(parseFloat(minyakForm.pengeluaran || '0')).toLocaleString('id-ID')}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs text-green-600 font-bold uppercase">Hasil Bersih</p>
-                            <p className="text-xl font-black text-green-800">Rp {(parseFloat(minyakForm.jumlah_liter || '0') * parseFloat(minyakForm.harga_per_liter || '0') - parseFloat(minyakForm.pengeluaran || '0')).toLocaleString('id-ID')}</p>
-                          </div>
-                        </div>
-
-                        <div className="flex gap-2 pt-4">
-                          <button type="submit" disabled={isSubmittingMgmt} className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-8 rounded-lg transition-colors flex items-center gap-2 disabled:bg-blue-400">
-                            {isSubmittingMgmt ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                            {editingMgmtId ? 'Update Data' : 'Simpan Data'}
-                          </button>
-                          {editingMgmtId && (
-                            <button type="button" onClick={handleMgmtReset} className="bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold py-2 px-8 rounded-lg transition-colors">
-                              Batal
-                            </button>
-                          )}
-                        </div>
-                      </form>
-                    </div>
-
-                    <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-                      <div className="flex justify-between items-center mb-6">
-                        <h3 className="text-lg font-bold text-gray-800">Riwayat Penjualan Minyak</h3>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="bg-gray-50 text-gray-600 border-b">
-                              <th className="p-3 border-b font-semibold">Tanggal</th>
-                              <th className="p-3 border-b font-semibold text-right">Liter</th>
-                              <th className="p-3 border-b font-semibold text-right">Total Jual</th>
-                              <th className="p-3 border-b font-semibold text-right text-red-600">Pengeluaran</th>
-                              <th className="p-3 border-b font-semibold text-right text-green-600">Bersih</th>
-                              <th className="p-3 border-b font-semibold">Pembeli</th>
-                              <th className="p-3 border-b font-semibold text-center w-24">Aksi</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {minyakList.sort((a, b) => b.tanggal.localeCompare(a.tanggal)).map((item) => (
-                              <tr key={item.id} className="border-b hover:bg-gray-50">
-                                <td className="p-3 border-b text-sm">{item.tanggal}</td>
-                                <td className="p-3 border-b text-sm text-right font-mono">{item.jumlah_liter} L</td>
-                                <td className="p-3 border-b text-sm text-right font-mono">Rp {item.total_penjualan?.toLocaleString('id-ID')}</td>
-                                <td className="p-3 border-b text-sm text-right font-mono text-red-600">Rp {item.pengeluaran?.toLocaleString('id-ID')}</td>
-                                <td className="p-3 border-b text-sm text-right font-mono font-bold text-green-600">Rp {item.hasil_bersih?.toLocaleString('id-ID')}</td>
-                                <td className="p-3 border-b text-sm">
-                                  <div className="flex flex-col">
-                                    <span>{item.pembeli || '-'}</span>
-                                    <span className="text-[10px] text-gray-400">{item.keterangan}</span>
-                                  </div>
-                                </td>
-                                <td className="p-3 border-b text-center">
-                                  <div className="flex justify-center gap-2">
-                                    <button onClick={() => {
-                                      setEditingMgmtId(item.id);
-                                      setMinyakForm({
-                                        tanggal: item.tanggal,
-                                        jumlah_liter: item.jumlah_liter.toString(),
-                                        harga_per_liter: item.harga_per_liter.toString(),
-                                        pengeluaran: item.pengeluaran.toString(),
-                                        pembeli: item.pembeli,
-                                        keterangan: item.keterangan
-                                      });
-                                    }} className="text-blue-500 hover:bg-blue-50 p-2 rounded-full transition-colors" title="Edit"><Edit className="w-4 h-4" /></button>
-                                    <button onClick={() => handleMgmtDelete(item.id, 'penjualan minyak')} className="text-red-500 hover:bg-red-50 p-2 rounded-full transition-colors" title="Hapus"><Trash2 className="w-4 h-4" /></button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                )}
 
                 {activeAkuntansiSubTab === 'payroll' && (hasPermission('manage_payroll') || hasPermission('manage_akuntansi')) && (
                   <div className="space-y-6">
@@ -6700,7 +6773,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                         <label className="block text-sm font-bold text-gray-700 mb-1">Peran/Jabatan</label>
                         <input
                           type="text"
-                          value={payrollRole}
+                          value={payrollRole || ""}
                           onChange={(e) => setPayrollRole(e.target.value)}
                           required
                           className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
@@ -6711,7 +6784,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                         <label className="block text-sm font-bold text-gray-700 mb-1">Rate per Hari (Rp)</label>
                         <input
                           type="number"
-                          value={payrollRate}
+                          value={payrollRate || ""}
                           onChange={(e) => setPayrollRate(e.target.value)}
                           required
                           className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
@@ -6763,6 +6836,149 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                   </div>
                 </div>
 
+                <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
+                  <h2 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+                    <TrendingUp className="w-6 h-6 text-emerald-600" />
+                    Pengaturan Insentif (PIC Sekolah & PIC 3B)
+                  </h2>
+                  <p className="text-sm text-gray-500 mb-6">
+                    Tentukan jumlah porsi (penerima manfaat) dan nilai insentif per hari. Data ini disinkronkan dengan hasil pemorsian.
+                  </p>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div className="space-y-4 p-4 bg-gray-50 rounded-xl border border-gray-100">
+                      <p className="font-bold text-blue-600 text-sm">Tier 1</p>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Max Porsi</label>
+                        <input 
+                          type="number" 
+                          value={incentiveConfig.tier1.max ?? 0} 
+                          onChange={(e) => setIncentiveConfig({...incentiveConfig, tier1: {...incentiveConfig.tier1, max: parseInt(e.target.value) || 0}})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Insentif (Rp)</label>
+                        <input 
+                          type="number" 
+                          value={incentiveConfig.tier1.rate ?? 0} 
+                          onChange={(e) => setIncentiveConfig({...incentiveConfig, tier1: {...incentiveConfig.tier1, rate: parseInt(e.target.value) || 0}})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                        />
+                      </div>
+                    </div>
+                    
+                    <div className="space-y-4 p-4 bg-gray-50 rounded-xl border border-gray-100">
+                      <p className="font-bold text-blue-600 text-sm">Tier 2</p>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Max Porsi</label>
+                        <input 
+                          type="number" 
+                          value={incentiveConfig.tier2.max ?? 0} 
+                          onChange={(e) => setIncentiveConfig({...incentiveConfig, tier2: {...incentiveConfig.tier2, max: parseInt(e.target.value) || 0}})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Insentif (Rp)</label>
+                        <input 
+                          type="number" 
+                          value={incentiveConfig.tier2.rate ?? 0} 
+                          onChange={(e) => setIncentiveConfig({...incentiveConfig, tier2: {...incentiveConfig.tier2, rate: parseInt(e.target.value) || 0}})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                        />
+                      </div>
+                    </div>
+                    
+                    <div className="space-y-4 p-4 bg-gray-50 rounded-xl border border-gray-100">
+                      <p className="font-bold text-blue-600 text-sm">Tier 3</p>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Max Porsi</label>
+                        <input 
+                          type="number" 
+                          value={incentiveConfig.tier3.max ?? 0} 
+                          onChange={(e) => setIncentiveConfig({...incentiveConfig, tier3: {...incentiveConfig.tier3, max: parseInt(e.target.value) || 0}})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Insentif (Rp)</label>
+                        <input 
+                          type="number" 
+                          value={incentiveConfig.tier3.rate ?? 0} 
+                          onChange={(e) => setIncentiveConfig({...incentiveConfig, tier3: {...incentiveConfig.tier3, rate: parseInt(e.target.value) || 0}})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                        />
+                      </div>
+                    </div>
+                    
+                    <div className="space-y-4 p-4 bg-blue-50 rounded-xl border border-blue-100">
+                      <p className="font-bold text-blue-600 text-sm">Tier 4 (Above Tier 3)</p>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Porsi</label>
+                        <div className="px-3 py-2 bg-gray-200 text-gray-500 rounded-lg text-sm">&gt; {incentiveConfig.tier3.max}</div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Insentif (Rp)</label>
+                        <input 
+                          type="number" 
+                          value={incentiveConfig.tier4.rate ?? 0} 
+                          onChange={(e) => setIncentiveConfig({...incentiveConfig, tier4: {...incentiveConfig.tier4, rate: parseInt(e.target.value) || 0}})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-4 p-4 bg-emerald-50 rounded-xl border border-emerald-100">
+                      <p className="font-bold text-emerald-600 text-sm">Insentif Per Foodtray</p>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Rate per Box/Foodtray</label>
+                        <input 
+                          type="number" 
+                          value={incentiveConfig.foodtrayRate ?? 0} 
+                          onChange={(e) => setIncentiveConfig({...incentiveConfig, foodtrayRate: parseInt(e.target.value) || 0})}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500" 
+                          placeholder="Contoh: 1000"
+                        />
+                      </div>
+                      <p className="text-[10px] text-emerald-600 italic leading-tight">Jika porsi memiliki data box (foodtray), sistem otomatis menggunakan rate ini sebagai prioritas.</p>
+                    </div>
+
+                    <div className="space-y-4 p-4 bg-blue-50 rounded-xl border border-blue-100 lg:col-span-1">
+                      <p className="font-bold text-blue-600 text-sm">Gaji Tambahan Hari Jumat (Relawan & PIC)</p>
+                      <div className="grid grid-cols-1 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Gaji Tambahan Relawan (Rp)</label>
+                          <input 
+                            type="number" 
+                            value={incentiveConfig.fridayBonusRelawan ?? 0} 
+                            onChange={(e) => setIncentiveConfig({...incentiveConfig, fridayBonusRelawan: parseInt(e.target.value) || 0})}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Gaji Tambahan PIC (Rp)</label>
+                          <input 
+                            type="number" 
+                            value={incentiveConfig.fridayBonusPIC ?? 0} 
+                            onChange={(e) => setIncentiveConfig({...incentiveConfig, fridayBonusPIC: parseInt(e.target.value) || 0})}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500" 
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <button
+                    onClick={handleSaveIncentiveConfig}
+                    disabled={isSavingIncentive}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2 disabled:bg-emerald-400"
+                  >
+                    {isSavingIncentive ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    Simpan Pengaturan Insentif
+                  </button>
+                </div>
+
                 {/* CALCULATED PAYROLL FOR SELECTED DATE */}
                 <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
                   <div className="flex justify-between items-center mb-6">
@@ -6776,9 +6992,27 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                           .filter(r => r.status === 'aktif')
                           .reduce((acc, r) => {
                             const abs = absensiMasukList.find(a => a.id_relawan === r.id && a.tanggal === selectedDate);
-                            if (abs && (abs.status === 'hadir' || abs.status === 'terlambat')) {
+                            const isWorking = abs && (abs.status === 'hadir' || abs.status === 'terlambat');
+                            if (isWorking) {
                               const rate = payrollRates.find(pr => pr.role.toLowerCase() === r.jabatan.toLowerCase())?.rate || 0;
-                              return acc + rate;
+                              let bonus = 0;
+                              if (getIndonesianDay(selectedDate) === 'Jumat') {
+                                if (r.jabatan === 'PIC') bonus = incentiveConfig.fridayBonusPIC;
+                                else if (r.jabatan === 'Relawan') bonus = incentiveConfig.fridayBonusRelawan;
+                              }
+                              
+                              let dailyIncentive = 0;
+                              if (r.jabatan === 'PIC Sekolah' || r.jabatan === 'Kader 3B' || r.jabatan === 'PIC 3B') {
+                                const dayDists = distributions.filter(d => 
+                                  (d.picSekolah === r.nama_relawan || d.pic3B === r.nama_relawan) && 
+                                  d.status === 'PEMORSIAN_SELESAI'
+                                );
+                                const dailyBeneficiaries = dayDists.reduce((sum, d) => sum + (d.porsiKecil || 0) + (d.porsiBesar || 0), 0);
+                                const totalFoodtrays = dayDists.reduce((sum, d) => sum + (d.totalOmpreng || 0), 0);
+                                dailyIncentive = calculateDailyIncentive(dailyBeneficiaries, totalFoodtrays);
+                              }
+                              
+                              return acc + rate + bonus + dailyIncentive;
                             }
                             return acc;
                           }, 0).toLocaleString('id-ID')
@@ -6793,6 +7027,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                           <th className="p-3 border-b font-semibold">Jabatan</th>
                           <th className="p-3 border-b font-semibold">Status Absen</th>
                           <th className="p-3 border-b font-semibold">Rate</th>
+                          <th className="p-3 border-b font-semibold">Gaji Tambahan Hari Jumat</th>
                           <th className="p-3 border-b font-semibold">Total</th>
                         </tr>
                       </thead>
@@ -6804,11 +7039,33 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                             const abs = absensiMasukList.find(a => a.id_relawan === r.id && a.tanggal === selectedDate);
                             const rate = payrollRates.find(pr => pr.role.toLowerCase() === r.jabatan.toLowerCase())?.rate || 0;
                             const isWorking = abs && (abs.status === 'hadir' || abs.status === 'terlambat');
-                            const total = isWorking ? rate : 0;
+                            
+                            let bonus = 0;
+                            if (isWorking && getIndonesianDay(selectedDate) === 'Jumat') {
+                              if (r.jabatan === 'PIC') bonus = incentiveConfig.fridayBonusPIC;
+                              else if (r.jabatan === 'Relawan') bonus = incentiveConfig.fridayBonusRelawan;
+                            }
+                            
+                            let dailyIncentive = 0;
+                            if (isWorking && (r.jabatan === 'PIC Sekolah' || r.jabatan === 'Kader 3B' || r.jabatan === 'PIC 3B')) {
+                              const dayDists = distributions.filter(d => 
+                                (d.picSekolah === r.nama_relawan || d.pic3B === r.nama_relawan) && 
+                                d.status === 'PEMORSIAN_SELESAI'
+                              );
+                              const dailyBeneficiaries = dayDists.reduce((sum, d) => sum + (d.porsiKecil || 0) + (d.porsiBesar || 0), 0);
+                              const totalFoodtrays = dayDists.reduce((sum, d) => sum + (d.totalOmpreng || 0), 0);
+                              dailyIncentive = calculateDailyIncentive(dailyBeneficiaries, totalFoodtrays);
+                            }
+                            
+                            const total = isWorking ? rate + bonus + dailyIncentive : 0;
                             
                             return (
                               <tr key={r.id} className="text-sm hover:bg-gray-50">
-                                <td className="p-3 border-b font-bold">{r.nama_relawan}</td>
+                                <td className="p-3 border-b font-bold">
+                                  {r.nama_relawan}
+                                  {bonus > 0 && <span className="ml-2 text-[8px] bg-blue-100 text-blue-600 px-1 rounded uppercase font-bold">Gaji Tambahan Jumat</span>}
+                                  {dailyIncentive > 0 && <span className="ml-2 text-[8px] bg-emerald-100 text-emerald-600 px-1 rounded uppercase font-bold">Gaji Tambahan Hari Jumat</span>}
+                                </td>
                                 <td className="p-3 border-b">{r.jabatan}</td>
                                 <td className="p-3 border-b">
                                   {abs ? (
@@ -6825,6 +7082,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                   )}
                                 </td>
                                 <td className="p-3 border-b">Rp {rate.toLocaleString('id-ID')}</td>
+                                <td className="p-3 border-b text-blue-600 font-semibold">Rp {dailyIncentive.toLocaleString('id-ID')}</td>
                                 <td className="p-3 border-b font-bold text-green-600">Rp {total.toLocaleString('id-ID')}</td>
                               </tr>
                             );
@@ -6866,23 +7124,53 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                     const periodData = relawanSPPGList
                       .filter(r => r.status === 'aktif')
                       .map(r => {
-                        const workDays = absensiMasukList.filter(a => 
+                        const relawanAttendance = absensiMasukForPeriod.filter(a => 
                           a.id_relawan === r.id && 
                           a.tanggal >= payrollStartDate && 
                           a.tanggal <= payrollEndDate &&
                           (a.status === 'hadir' || a.status === 'terlambat')
-                        ).length;
+                        );
+
+                        const workDays = relawanAttendance.length;
                         const rate = payrollRates.find(pr => pr.role.toLowerCase() === r.jabatan.toLowerCase())?.rate || 0;
+
+                        const attendanceTotal = relawanAttendance.reduce((acc, curr) => {
+                           let bonus = 0;
+                           if (getIndonesianDay(curr.tanggal) === 'Jumat') {
+                             if (r.jabatan === 'PIC') bonus = incentiveConfig.fridayBonusPIC;
+                             else if (r.jabatan === 'Relawan') bonus = incentiveConfig.fridayBonusRelawan;
+                           }
+                           return acc + rate + bonus;
+                        }, 0);
+                        
+                        // Calculate Incentives based on Daily Distributions
+                        let totalIncentive = 0;
+                        if (r.jabatan === 'PIC Sekolah' || r.jabatan === 'Kader 3B' || r.jabatan === 'PIC 3B') {
+                          relawanAttendance.forEach(att => {
+                            // Find all distributions completed by this relawan on this date
+                            const dayDists = distributionsForPeriod.filter(d => {
+                              const distDateStr = getWIBDate(d.createdAt?.toDate?.());
+                              return distDateStr === att.tanggal && 
+                                (d.picSekolah === r.nama_relawan || d.pic3B === r.nama_relawan) && 
+                                d.status === 'PEMORSIAN_SELESAI';
+                            });
+                            const dailyBeneficiaries = dayDists.reduce((sum, d) => sum + (d.porsiKecil || 0) + (d.porsiBesar || 0), 0);
+                            const totalFoodtrays = dayDists.reduce((sum, d) => sum + (d.totalOmpreng || 0), 0);
+                            totalIncentive += calculateDailyIncentive(dailyBeneficiaries, totalFoodtrays);
+                          });
+                        }
+                        
                         return {
                           id: r.id,
                           nama: r.nama_relawan,
                           jabatan: r.jabatan,
                           days: workDays,
                           rate: rate,
-                          total: workDays * rate
+                          incentive: totalIncentive,
+                          total: attendanceTotal + totalIncentive
                         };
                       })
-                      .filter(r => r.days > 0)
+                      .filter(r => r.days > 0 || r.incentive > 0)
                       .sort((a, b) => a.nama.localeCompare(b.nama));
 
                     const grandTotal = periodData.reduce((acc, r) => acc + r.total, 0);
@@ -6894,7 +7182,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                             onClick={() => downloadPayrollExcel(periodData)}
                             className="bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2 px-4 rounded flex items-center gap-2"
                           >
-                            <Download className="w-3 h-3" /> Excel (CSV)
+                            <Download className="w-3 h-3" /> Excel
                           </button>
                           <button 
                             onClick={downloadPayrollPDF}
@@ -6941,8 +7229,12 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                               <p className="text-xl md:text-2xl font-black text-gray-800">{periodData.reduce((acc, r) => acc + r.days, 0)}</p>
                             </div>
                             <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
-                              <p className="text-[10px] text-blue-400 font-bold uppercase mb-1">Total Pengeluaran</p>
-                              <p className="text-xl md:text-2xl font-black text-blue-700">Rp {grandTotal.toLocaleString('id-ID')}</p>
+                              <p className="text-[10px] text-blue-400 font-bold uppercase mb-1">Total Insentif</p>
+                              <p className="text-xl md:text-2xl font-black text-blue-700">Rp {periodData.reduce((acc, r) => acc + r.incentive, 0).toLocaleString('id-ID')}</p>
+                            </div>
+                            <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+                              <p className="text-[10px] text-emerald-400 font-bold uppercase mb-1">Total Pengeluaran</p>
+                              <p className="text-xl md:text-2xl font-black text-emerald-700">Rp {grandTotal.toLocaleString('id-ID')}</p>
                             </div>
                           </div>
 
@@ -6954,6 +7246,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                   <th className="p-4 font-bold">Jabatan</th>
                                   <th className="p-4 font-bold text-center">Hari</th>
                                   <th className="p-4 font-bold text-right">Rate/Hari</th>
+                                  <th className="p-4 font-bold text-right">Gaji Tambahan</th>
                                   <th className="p-4 font-bold text-right">Total Honor</th>
                                 </tr>
                               </thead>
@@ -6964,13 +7257,14 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                                     <td className="p-4 text-gray-500 font-medium">{r.jabatan}</td>
                                     <td className="p-4 text-center font-black text-blue-600">{r.days}</td>
                                     <td className="p-4 text-right font-medium">Rp {r.rate.toLocaleString('id-ID')}</td>
+                                    <td className="p-4 text-right text-blue-600 font-bold">Rp {r.incentive.toLocaleString('id-ID')}</td>
                                     <td className="p-4 text-right font-black text-gray-900">Rp {r.total.toLocaleString('id-ID')}</td>
                                   </tr>
                                 ))}
                               </tbody>
                               <tfoot>
                                 <tr className="bg-blue-900 text-white">
-                                  <td colSpan={4} className="p-4 font-black text-right uppercase tracking-wider">Grand Total Keseluruhan</td>
+                                  <td colSpan={5} className="p-4 font-black text-right uppercase tracking-wider">Grand Total Keseluruhan</td>
                                   <td className="p-4 font-black text-right text-lg">Rp {grandTotal.toLocaleString('id-ID')}</td>
                                 </tr>
                               </tfoot>
@@ -6979,7 +7273,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
 
                           <div className="flex justify-between items-end mt-12 pt-8 border-t border-gray-100">
                             <div className="text-[10px] text-gray-400 italic">
-                              * Dokumen ini dihasilkan secara otomatis oleh Sistem SPPG PURWOREJO 4 pada {new Date().toLocaleString('id-ID')}
+                              * Dokumen ini dihasilkan secara otomatis oleh Sistem SPPG PURWOREJO 4 pada {new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}
                             </div>
                             <div className="text-center w-48">
                               <p className="text-xs font-bold text-gray-800 mb-16">Mengetahui, PLO Akuntan SPPG PURWOREJO 4</p>
@@ -7000,237 +7294,226 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
 
       {/* Detail Modal */}
       {selectedDetail && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="bg-blue-600 p-4 text-white flex justify-between items-center">
-              <h3 className="text-lg font-bold flex items-center gap-2">
-                <Info className="w-5 h-5" />
-                Detail Distribusi: {selectedDetail.sekolah}
-              </h3>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4 animate-in fade-in duration-300">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden animate-in zoom-in-95 duration-300 ring-1 ring-black/5">
+            {/* Header */}
+            <div className="bg-gradient-to-r from-blue-600 to-blue-800 p-5 text-white flex justify-between items-center relative">
+              <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
+                <Truck className="w-32 h-32 -rotate-12 translate-x-12 translate-y-4" />
+              </div>
+              <div className="z-10">
+                <div className="flex items-center gap-2 mb-1">
+                  <div className="bg-white/20 p-1.5 rounded-lg">
+                    <Info className="w-5 h-5 text-white" />
+                  </div>
+                  <span className="text-xs font-bold text-blue-100 uppercase tracking-widest">Detail Distribusi</span>
+                </div>
+                <h3 className="text-2xl font-black">{selectedDetail.sekolah}</h3>
+              </div>
               <button 
                 onClick={() => setSelectedDetail(null)}
-                className="p-1 hover:bg-blue-700 rounded-full transition-colors"
+                className="z-10 p-2 hover:bg-white/20 rounded-full transition-all group active:scale-95"
               >
-                <XCircle className="w-6 h-6" />
+                <X className="w-7 h-7" />
               </button>
             </div>
-            <div className="p-6 space-y-6 overflow-y-auto max-h-[80vh]">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-blue-50 p-3 rounded-lg border border-blue-100 flex items-center gap-3">
-                  <Activity className="w-5 h-5 text-blue-600" />
-                  <div>
-                    <p className="text-[10px] text-blue-500 font-bold uppercase">Status</p>
-                    <p className="text-sm font-bold text-blue-700">
-                      {selectedDetail.status === 'PEMORSIAN_SELESAI' ? 'Sedang Dikemas' :
-                       selectedDetail.status === 'PENGEMASAN_SELESAI' ? 'Siap Loading' :
-                       selectedDetail.status === 'LOADING_SELESAI' ? 'Dalam Pengiriman' : 'Selesai'}
+
+            <div className="p-0 overflow-y-auto max-h-[80vh]">
+              {/* Status Timeline */}
+              <div className="bg-gray-50 p-6 border-b border-gray-100">
+                <div className="flex justify-between items-center mb-6">
+                  <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Status Perjalanan</h4>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm 
+                      ${selectedDetail.status === 'RETUR_SELESAI' ? 'bg-green-100 text-green-700' : 
+                        selectedDetail.status === 'PENDING' ? 'bg-gray-100 text-gray-600' : 'bg-blue-100 text-blue-700'}`}>
+                      {selectedDetail.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                </div>
+                <div className="relative flex justify-between">
+                  {/* Connector Line */}
+                  <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-gray-200 -translate-y-1/2 z-0"></div>
+                  
+                  {/* Steps */}
+                  {[
+                    { id: 'PEMORSIAN_SELESAI', icon: Utensils, label: 'Dapur', time: selectedDetail.createdAt },
+                    { id: 'PENGEMASAN_SELESAI', icon: Package, label: 'Kemas', time: selectedDetail.waktuLoadingSelesai },
+                    { id: 'LOADING_SELESAI', icon: Truck, label: 'Kirim', time: selectedDetail.waktuLoadingSelesai },
+                    { id: 'SAMPAI_LOKASI', icon: MapPin, label: 'Tiba', time: selectedDetail.waktuTiba },
+                    { id: 'RETUR_SELESAI', icon: RotateCcw, label: 'Retur', time: selectedDetail.waktuReturSelesai },
+                  ].map((step, idx, arr) => {
+                    const statuses = ['PENDING', 'PEMORSIAN_SELESAI', 'PENGEMASAN_SELESAI', 'LOADING_SELESAI', 'SAMPAI_LOKASI', 'RETUR_SELESAI'];
+                    const currentIndex = statuses.indexOf(selectedDetail.status);
+                    const stepIndex = statuses.indexOf(step.id);
+                    const isCompleted = stepIndex <= currentIndex;
+                    const isActive = stepIndex === currentIndex;
+                    const Icon = step.icon;
+
+                    return (
+                      <div key={step.id} className="relative z-10 flex flex-col items-center gap-2 group">
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center border-2 transition-all duration-500
+                          ${isCompleted ? 'bg-blue-600 border-blue-600 shadow-md shadow-blue-200' : 'bg-white border-gray-200'}
+                          ${isActive ? 'ring-4 ring-blue-100' : ''}`}>
+                          <Icon className={`w-5 h-5 ${isCompleted ? 'text-white' : 'text-gray-400'}`} />
+                        </div>
+                        <div className="text-center">
+                          <p className={`text-[10px] font-bold uppercase transition-colors ${isCompleted ? 'text-gray-800' : 'text-gray-400'}`}>{step.label}</p>
+                          {step.time && (
+                            <p className="text-[9px] text-gray-500 font-mono">
+                              {step.time?.toDate ? step.time.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-6 space-y-8">
+                {/* Grid Info */}
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 group hover:border-blue-200 transition-all">
+                    <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">PIC Sekolah</p>
+                    <p className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                      <User className="w-4 h-4 text-blue-500" />
+                      {selectedDetail.picSekolah || '-'}
                     </p>
                   </div>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 flex items-center gap-3">
-                  <User className="w-5 h-5 text-gray-400" />
-                  <div className="overflow-hidden">
-                    <p className="text-[10px] text-gray-500 font-bold uppercase">Author</p>
-                    <p className="text-[10px] font-mono truncate text-gray-600">{selectedDetail.authorUid}</p>
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 group hover:border-blue-200 transition-all">
+                    <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Kader 3B</p>
+                    <p className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                      <Users className="w-4 h-4 text-blue-500" />
+                      {selectedDetail.pic3B || '-'}
+                    </p>
+                  </div>
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 group hover:border-blue-200 transition-all col-span-2 md:col-span-1">
+                    <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Dibuat Oleh</p>
+                    <p className="text-[10px] font-mono text-gray-600 truncate">{selectedDetail.authorName || selectedDetail.authorUid}</p>
                   </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 flex items-center gap-3">
-                  <Building2 className="w-5 h-5 text-gray-400" />
-                  <div>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase">PIC Sekolah</p>
-                    <p className="text-sm font-semibold">{selectedDetail.picSekolah || '-'}</p>
-                  </div>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 flex items-center gap-3">
-                  <Users className="w-5 h-5 text-gray-400" />
-                  <div>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase">PIC 3B</p>
-                    <p className="text-sm font-semibold">{selectedDetail.pic3B || '-'}</p>
-                  </div>
-                </div>
-              </div>
+                {/* Porsi Details */}
+                <div>
+                  <h4 className="text-xs font-black text-gray-800 uppercase tracking-widest mb-4 flex items-center gap-2">
+                    <Package className="w-4 h-4 text-blue-600" /> Rincian Porsi Distribusi
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                      <div className="bg-blue-600 p-5 rounded-2xl shadow-lg relative overflow-hidden text-white group hover:scale-[1.02] transition-transform">
+                        <div className="absolute top-0 right-0 p-4 opacity-20"><Files className="w-16 h-16" /></div>
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-blue-100 mb-1">Total Porsi Kecil</p>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-4xl font-black">{selectedDetail.porsiKecil}</span>
+                          {(selectedDetail.alergiKecil ?? 0) > 0 && (
+                            <span className="bg-red-500 px-2 py-0.5 rounded text-[10px] font-black uppercase">Alergi: {selectedDetail.alergiKecil}</span>
+                          )}
+                        </div>
+                        <div className="mt-4 pt-4 border-t border-white/20 grid grid-cols-2 gap-2 text-xs font-bold text-blue-50">
+                          <div className="flex justify-between"><span>SD:</span> <span>{Math.max(0, selectedDetail.porsiKecil - (selectedDetail.tendikKecil || 0) - (selectedDetail.alergiKecil || 0))}</span></div>
+                          {selectedDetail.tendikKecil && <div className="flex justify-between"><span>Tendik:</span> <span>{selectedDetail.tendikKecil}</span></div>}
+                        </div>
+                      </div>
 
-              {(() => {
-                const sekolah = sekolahList.find(s => s.nama_sekolah === selectedDetail.sekolah);
-                if (sekolah && sekolah.alamat) {
-                  return (
-                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 flex items-start gap-3">
-                      <Building2 className="w-5 h-5 text-gray-400 mt-0.5" />
+                      <div className="bg-indigo-600 p-5 rounded-2xl shadow-lg relative overflow-hidden text-white group hover:scale-[1.02] transition-transform">
+                        <div className="absolute top-0 right-0 p-4 opacity-20"><Files className="w-16 h-16" /></div>
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-100 mb-1">Total Porsi Besar</p>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-4xl font-black">{selectedDetail.porsiBesar}</span>
+                          {(selectedDetail.alergiBesar ?? 0) > 0 && (
+                            <span className="bg-red-500 px-2 py-0.5 rounded text-[10px] font-black uppercase">Alergi: {selectedDetail.alergiBesar}</span>
+                          )}
+                        </div>
+                        <div className="mt-4 pt-4 border-t border-white/20 grid grid-cols-2 gap-2 text-xs font-bold text-indigo-50">
+                          <div className="flex justify-between"><span>SD:</span> <span>{Math.max(0, selectedDetail.porsiBesar - (selectedDetail.tendikBesar || 0) - (selectedDetail.alergiBesar || 0))}</span></div>
+                          {selectedDetail.tendikBesar && <div className="flex justify-between"><span>Tendik:</span> <span>{selectedDetail.tendikBesar}</span></div>}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="bg-gray-50 border border-gray-100 p-5 rounded-2xl space-y-3">
+                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Populasi Tambahan</p>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="flex justify-between items-center text-sm border-b pb-2">
+                            <span className="text-gray-500">Balita</span>
+                            <span className="font-bold text-gray-800">{selectedDetail.balita || 0}</span>
+                          </div>
+                          <div className="flex justify-between items-center text-sm border-b pb-2">
+                            <span className="text-gray-500">Kader</span>
+                            <span className="font-bold text-gray-800">{selectedDetail.kader || 0}</span>
+                          </div>
+                          <div className="flex justify-between items-center text-sm border-b pb-2">
+                            <span className="text-gray-500">Bumil</span>
+                            <span className="font-bold text-gray-800">{selectedDetail.bumil || 0}</span>
+                          </div>
+                          <div className="flex justify-between items-center text-sm border-b pb-2">
+                            <span className="text-gray-500">Busui</span>
+                            <span className="font-bold text-gray-800">{selectedDetail.busui || 0}</span>
+                          </div>
+                        </div>
+                        <div className="pt-2 flex justify-between items-center font-black text-gray-800 text-sm">
+                          <span>Total Ompreng</span>
+                          <span>{selectedDetail.totalOmpreng || 0}</span>
+                        </div>
+                      </div>
+
+                      {selectedDetail.status === 'RETUR_SELESAI' && (
+                        <div className="bg-emerald-50 border border-emerald-100 p-5 rounded-2xl relative overflow-hidden">
+                          <div className="absolute top-0 right-0 p-4 opacity-10 text-emerald-600"><RotateCcw className="w-12 h-12" /></div>
+                          <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-3">Rekapitulasi Retur</p>
+                          <div className="space-y-2">
+                            <div className="flex justify-between items-center text-sm">
+                              <span className="text-emerald-700">Tray Kecil Kembali</span>
+                              <span className="font-black text-emerald-900">{selectedDetail.returKecil || 0}</span>
+                            </div>
+                            <div className="flex justify-between items-center text-sm">
+                              <span className="text-emerald-700">Tray Besar Kembali</span>
+                              <span className="font-black text-emerald-900">{selectedDetail.returBesar || 0}</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {selectedDetail.picPhone && (
+                  <div className="bg-blue-50 p-5 rounded-2xl border border-blue-100 flex flex-col sm:flex-row items-center justify-between gap-4 mt-6">
+                    <div className="flex items-center gap-4">
+                      <div className="bg-blue-600 p-3 rounded-xl text-white shadow-md">
+                        <Share2 className="w-6 h-6" />
+                      </div>
                       <div>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase">Alamat Sekolah</p>
-                        <p className="text-sm font-semibold">{sekolah.alamat}</p>
+                        <p className="text-[10px] text-blue-500 font-bold uppercase tracking-widest">Kontak PIC Lapangan</p>
+                        <p className="text-lg font-bold text-blue-900">{selectedDetail.picPhone}</p>
                       </div>
                     </div>
-                  );
-                }
-                return null;
-              })()}
-
-              {selectedDetail.picPhone && (
-                <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="bg-emerald-600 p-2 rounded-lg text-white">
-                      <Share2 className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-[10px] text-emerald-600 font-bold uppercase">Nomor PIC</p>
-                      <p className="text-sm font-bold text-emerald-900">{selectedDetail.picPhone}</p>
-                    </div>
-                  </div>
-                  <a 
-                    href={getWAUrl(selectedDetail.picPhone)} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-4 rounded-lg flex items-center gap-2 transition-all shadow-sm active:scale-95"
-                  >
-                    Hubungi via WA
-                  </a>
-                </div>
-              )}
-
-              <div className="space-y-3 bg-gray-50 p-4 rounded-lg border border-gray-100">
-                <div className="flex justify-between items-center py-1">
-                  <span className="text-xs text-gray-500 flex items-center gap-1"><Calendar className="w-3 h-3" /> Dibuat</span>
-                  <span className="text-xs font-medium">
-                    {selectedDetail.createdAt?.toDate ? selectedDetail.createdAt.toDate().toLocaleString('id-ID') : '-'}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center py-1">
-                  <span className="text-xs text-gray-500 flex items-center gap-1"><Clock className="w-3 h-3" /> Diperbarui</span>
-                  <span className="text-xs font-medium">
-                    {selectedDetail.updatedAt?.toDate ? selectedDetail.updatedAt.toDate().toLocaleString('id-ID') : '-'}
-                  </span>
-                </div>
-                {selectedDetail.estimasiPengiriman && (
-                  <div className="flex justify-between items-center py-1">
-                    <span className="text-xs text-gray-500 flex items-center gap-1"><Truck className="w-3 h-3" /> Estimasi Kirim</span>
-                    <span className="text-xs font-bold text-blue-600">{selectedDetail.estimasiPengiriman}</span>
-                  </div>
-                )}
-                {selectedDetail.estimasiKembali && (
-                  <div className="flex justify-between items-center py-1">
-                    <span className="text-xs text-gray-500 flex items-center gap-1"><RotateCcw className="w-3 h-3" /> Estimasi Kembali</span>
-                    <span className="text-xs font-bold text-blue-600">{selectedDetail.estimasiKembali}</span>
+                    <a 
+                      href={getWAUrl(selectedDetail.picPhone)} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="w-full sm:w-auto bg-green-600 hover:bg-green-700 text-white font-black py-3 px-8 rounded-xl flex items-center justify-center gap-3 transition-all hover:shadow-lg active:scale-95 whitespace-nowrap"
+                    >
+                      Hubungi WhatsApp
+                    </a>
                   </div>
                 )}
               </div>
-
-              <div className="bg-blue-600 p-4 rounded-lg shadow-inner text-white">
-                <h4 className="text-xs font-bold uppercase tracking-wider mb-4 flex items-center gap-2">
-                  <Package className="w-4 h-4" /> Rincian Porsi & Distribusi
-                </h4>
-                <div className="grid grid-cols-2 gap-6">
-                  <div className="space-y-3">
-                    <div className="border-l-2 border-blue-300 pl-3">
-                      <p className="text-[10px] text-blue-200 font-bold uppercase">Porsi Kecil</p>
-                      <p className="text-2xl font-black">{selectedDetail.porsiKecil}</p>
-                      {(selectedDetail.alergiKecil ?? 0) > 0 && (
-                        <p className="text-xs bg-red-500/30 text-white px-1.5 py-0.5 rounded inline-block font-bold mt-1">Alergi: {selectedDetail.alergiKecil}</p>
-                      )}
-                    </div>
-                    {selectedDetail.status === 'RETUR_SELESAI' && (
-                      <div className="bg-blue-700/50 p-2 rounded text-[10px] space-y-1">
-                        <div className="flex justify-between"><span>Kembali:</span> <span className="font-bold">{selectedDetail.returKecil}</span></div>
-                        <div className="flex justify-between"><span>Selisih:</span> <span className={`font-bold ${selectedDetail.selisihKecil !== 0 ? 'text-yellow-300' : ''}`}>{selectedDetail.selisihKecil}</span></div>
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-3">
-                    <div className="border-l-2 border-blue-300 pl-3">
-                      <p className="text-[10px] text-blue-200 font-bold uppercase">Porsi Besar</p>
-                      <p className="text-2xl font-black">{selectedDetail.porsiBesar}</p>
-                      {(selectedDetail.alergiBesar ?? 0) > 0 && (
-                        <p className="text-xs bg-red-500/30 text-white px-1.5 py-0.5 rounded inline-block font-bold mt-1">Alergi: {selectedDetail.alergiBesar}</p>
-                      )}
-                    </div>
-                    {selectedDetail.status === 'RETUR_SELESAI' && (
-                      <div className="bg-blue-700/50 p-2 rounded text-[10px] space-y-1">
-                        <div className="flex justify-between"><span>Kembali:</span> <span className="font-bold">{selectedDetail.returBesar}</span></div>
-                        <div className="flex justify-between"><span>Selisih:</span> <span className={`font-bold ${selectedDetail.selisihBesar !== 0 ? 'text-yellow-300' : ''}`}>{selectedDetail.selisihBesar}</span></div>
-                      </div>
-                    )}
-                  </div>
-                </div>
+              
+              {/* Footer */}
+              <div className="bg-gray-100 p-6 flex items-center justify-between mt-auto">
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                  ID: {selectedDetail.id}
+                </p>
+                <button 
+                  onClick={() => setSelectedDetail(null)}
+                  className="bg-white hover:bg-gray-50 text-gray-800 font-black py-2.5 px-8 rounded-xl border border-gray-200 transition-all shadow-sm active:scale-95"
+                >
+                  Tutup Detail
+                </button>
               </div>
-
-              <div className="bg-red-50 p-4 rounded-lg border border-red-100">
-                <h4 className="text-xs font-bold text-red-800 uppercase tracking-wider mb-3 flex items-center gap-2">
-                  <Activity className="w-4 h-4" /> Riwayat Porsi Alergi
-                </h4>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="text-gray-500 border-b border-red-200">
-                        <th className="pb-2 font-bold">Tanggal</th>
-                        <th className="pb-2 font-bold text-center">Porsi Kecil</th>
-                        <th className="pb-2 font-bold text-center">Porsi Besar</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-red-100">
-                      {Object.entries(distributions.filter(d => d.sekolah === selectedDetail.sekolah).reduce((acc, d) => {
-                        const date = d.createdAt?.toDate ? d.createdAt.toDate().toLocaleDateString('id-ID') : 'N/A';
-                        if (!acc[date]) acc[date] = { kecil: 0, besar: 0 };
-                        acc[date].kecil += (d.alergiKecil || 0);
-                        acc[date].besar += (d.alergiBesar || 0);
-                        return acc;
-                      }, {} as Record<string, { kecil: number, besar: number }>)).map(([date, portions]) => (
-                        <tr key={date}>
-                          <td className="py-2 font-bold text-gray-700">{date}</td>
-                          <td className="py-2 text-center text-red-600 font-bold">{portions.kecil}</td>
-                          <td className="py-2 text-center text-red-600 font-bold">{portions.besar}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Menu Photos */}
-              {(() => {
-                const dateStr = selectedDetail.createdAt?.toDate ? selectedDetail.createdAt.toDate().toISOString().split('T')[0] : '';
-                const menu = menus.find(m => m.date === dateStr);
-                if (!menu || (!(menu.regularMenuPhotos?.length) && !(menu.allergyMenuPhotos?.length))) return null;
-                return (
-                  <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
-                    <h4 className="text-xs font-bold text-gray-800 uppercase tracking-wider mb-3 flex items-center gap-2">
-                      <Files className="w-4 h-4" /> Foto Menu ({dateStr})
-                    </h4>
-                    <div className="grid grid-cols-1 gap-4">
-                      {menu.regularMenuPhotos && menu.regularMenuPhotos.length > 0 && (
-                        <div>
-                          <p className="text-[10px] font-bold text-gray-500 uppercase mb-1">Menu Biasa</p>
-                          <div className="flex gap-2">
-                            {menu.regularMenuPhotos.map((url, idx) => (
-                              <img key={idx} src={url} alt="Menu Biasa" className="w-20 h-20 object-cover rounded border border-gray-200" />
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {menu.allergyMenuPhotos && menu.allergyMenuPhotos.length > 0 && (
-                        <div>
-                          <p className="text-[10px] font-bold text-gray-500 uppercase mb-1">Menu Alergi</p>
-                          <div className="flex gap-2">
-                            {menu.allergyMenuPhotos.map((url, idx) => (
-                              <img key={idx} src={url} alt="Menu Alergi" className="w-20 h-20 object-cover rounded border border-gray-200" />
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-            <div className="bg-gray-50 p-4 flex justify-end">
-              <button 
-                onClick={() => setSelectedDetail(null)}
-                className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-6 rounded-lg transition-colors"
-              >
-                Tutup
-              </button>
             </div>
           </div>
         </div>
@@ -7251,7 +7534,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
                     b: qrToPrint.porsiBesar,
                     ak: qrToPrint.alergiKecil || 0,
                     ab: qrToPrint.alergiBesar || 0,
-                    t: new Date().toLocaleDateString('id-ID')
+                    t: new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' })
                   })}
                   size={350}
                   level="H"
@@ -7281,7 +7564,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
 
               <div className="mt-12 text-center">
                 <p className="text-sm text-gray-500 font-medium">Sistem SPPG PURWOREJO 4 - YAYASAN AMANAH MULIA BERSERI</p>
-                <p className="text-lg font-bold mt-1">{new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                <p className="text-lg font-bold mt-1">{new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })}</p>
               </div>
             </div>
           </div>
@@ -7471,7 +7754,7 @@ Update Terakhir: ${item.updatedAt?.toDate ? item.updatedAt.toDate().toLocaleStri
           'Konfirmasi Absensi'
         }
         message={`Input ${bulkPromptModal.status.toUpperCase()} untuk relawan terpilih?`}
-        defaultValue={bulkPromptModal.status === 'terlambat' ? new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''}
+        defaultValue={bulkPromptModal.status === 'terlambat' ? new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) : ''}
         placeholder={
           bulkPromptModal.status === 'terlambat' ? 'Contoh: 08:15' :
           bulkPromptModal.status === 'izin' || bulkPromptModal.status === 'alpha' ? 'Masukkan keterangan...' :

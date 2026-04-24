@@ -11,17 +11,6 @@ export default function Auth({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function testConnection() {
-      try {
-        await getDocFromServer(doc(db, 'test', 'connection'));
-      } catch (error) {
-        if(error instanceof Error && error.message.includes('the client is offline')) {
-          console.log("Aplikasi berjalan dalam mode offline atau Firebase tidak dapat dijangkau.");
-        }
-      }
-    }
-    testConnection();
-
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
       setLoading(false);
@@ -40,17 +29,21 @@ export default function Auth({ children }: { children: React.ReactNode }) {
     } catch (error: any) {
       if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') {
         console.log('Login dibatalkan oleh pengguna.');
+      } else if (error.code === 'auth/network-request-failed') {
+        console.error('Network error during sign-in:', error);
+        alert('Gagal login: Masalah jaringan. Pastikan koneksi internet stabil dan coba muat ulang halaman.');
       } else {
         console.error('Error signing in:', error);
-        alert('Gagal login. Silakan coba lagi.');
+        alert(`Gagal login: ${error.message || 'Silakan coba lagi.'}`);
       }
     }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
+        <Loader2 className="w-10 h-10 animate-spin text-blue-600 mb-4" />
+        <p className="text-gray-500 font-medium animate-pulse">Memuat aplikasi...</p>
       </div>
     );
   }

@@ -1,12 +1,14 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { db, auth, storage } from '@/lib/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Package, Plus, Edit, Trash2, Search, AlertTriangle, ArrowDown, ArrowUp, ClipboardCheck, BarChart3, Loader2, Save, XCircle, CheckCircle2, FileDown, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable';
 
 interface InventoryItem {
   id: string;
@@ -64,40 +66,22 @@ interface InventoryOpname {
   created_at?: any;
 }
 
-interface PenjualanMinyak {
-  id: string;
-  tanggal: string;
-  jumlah_liter: number;
-  harga_per_liter: number;
-  pengeluaran: number;
-  total_penjualan: number;
-  hasil_bersih: number;
-  pembeli: string;
-  keterangan: string;
-  petugas_uid?: string;
-  created_at?: any;
-  updated_at?: any;
-}
-
 export default function InventoryManagement() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'master' | 'masuk' | 'keluar' | 'opname' | 'laporan'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'master' | 'masuk' | 'keluar' | 'opname'>('dashboard');
   
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [inbound, setInbound] = useState<InventoryIn[]>([]);
   const [outbound, setOutbound] = useState<InventoryOut[]>([]);
   const [opname, setOpname] = useState<InventoryOpname[]>([]);
-  const [minyakList, setMinyakList] = useState<PenjualanMinyak[]>([]);
   
   const [loading, setLoading] = useState(true);
 
   const formatDate = (date: any) => {
     if (!date) return '';
     if (typeof date === 'string') return date;
-    // Handle Firebase Timestamp
     if (date && typeof date === 'object' && 'toDate' in date) {
       return date.toDate().toISOString().split('T')[0];
     }
-    // Handle JS Date
     if (date instanceof Date) {
       return date.toISOString().split('T')[0];
     }
@@ -108,17 +92,14 @@ export default function InventoryManagement() {
     const unsubItems = onSnapshot(collection(db, 'inventory_items'), snapshot => {
       setItems(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as InventoryItem)));
     });
-    const unsubIn = onSnapshot(query(collection(db, 'inventory_in'), orderBy('tanggal_masuk', 'desc')), snapshot => {
+    const unsubIn = onSnapshot(query(collection(db, 'inventory_in'), orderBy('tanggal_masuk', 'desc'), limit(100)), snapshot => {
       setInbound(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as InventoryIn)));
     });
-    const unsubOut = onSnapshot(query(collection(db, 'inventory_out'), orderBy('tanggal_keluar', 'desc')), snapshot => {
+    const unsubOut = onSnapshot(query(collection(db, 'inventory_out'), orderBy('tanggal_keluar', 'desc'), limit(100)), snapshot => {
       setOutbound(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as InventoryOut)));
     });
-    const unsubOpname = onSnapshot(query(collection(db, 'inventory_opname'), orderBy('tanggal', 'desc')), snapshot => {
+    const unsubOpname = onSnapshot(query(collection(db, 'inventory_opname'), orderBy('tanggal', 'desc'), limit(100)), snapshot => {
       setOpname(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as InventoryOpname)));
-    });
-    const unsubMinyak = onSnapshot(query(collection(db, 'penjualan_minyak'), orderBy('tanggal', 'desc')), snapshot => {
-      setMinyakList(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as PenjualanMinyak)));
       setLoading(false);
     });
 
@@ -127,30 +108,23 @@ export default function InventoryManagement() {
       unsubIn();
       unsubOut();
       unsubOpname();
-      unsubMinyak();
     };
   }, []);
 
-  // Auto-migration for legacy date formats
   useEffect(() => {
     if (auth.currentUser && inbound.length > 0) {
       const migrate = async () => {
         for (const item of inbound) {
           let needsUpdate = false;
           const updates: any = {};
-          
-          // Check if expired_date is a Timestamp/Date instead of string
           if (item.expired_date && typeof item.expired_date !== 'string') {
             updates.expired_date = formatDate(item.expired_date);
             needsUpdate = true;
           }
-          
-          // Check if tanggal_masuk is a Timestamp/Date instead of string
           if (item.tanggal_masuk && typeof item.tanggal_masuk !== 'string') {
             updates.tanggal_masuk = formatDate(item.tanggal_masuk);
             needsUpdate = true;
           }
-          
           if (needsUpdate) {
             try {
               await updateDoc(doc(db, 'inventory_in', item.id), updates);
@@ -166,12 +140,11 @@ export default function InventoryManagement() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
-  const [itemForm, setItemForm] = useState({ nama_barang: '', deskripsi: '', kategori: 'Basah', satuan: 'kg', min_stok: 0 });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [itemForm, setItemForm] = useState({ nama_barang: '', deskripsi: '', kategori: 'Basah' as any, satuan: 'kg', min_stok: 0 });
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
 
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auth.currentUser) return;
     setIsSubmitting(true);
     try {
       if (editingItem) {
@@ -201,11 +174,6 @@ export default function InventoryManagement() {
     }
   };
 
-  const handleDeleteItem = (id: string) => {
-    setItemToDelete({ id, type: 'master' });
-    setDeleteConfirmOpen(true);
-  };
-
   const [inModalOpen, setInModalOpen] = useState(false);
   const [inForm, setInForm] = useState({
     id_barang: '',
@@ -222,6 +190,10 @@ export default function InventoryManagement() {
   const handleUploadFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !auth.currentUser) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Format file tidak didukung. Harap unggah file gambar (.jpg, .png, .jpeg)');
+      return;
+    }
     setIsUploading(true);
     try {
       const storageRef = ref(storage, `inventory_in/${Date.now()}_${file.name}`);
@@ -233,270 +205,19 @@ export default function InventoryManagement() {
       console.error(error);
       toast.error('Gagal mengunggah foto');
     } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleSaveInbound = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!auth.currentUser) return;
-    
-    const selectedItem = items.find(i => i.id === inForm.id_barang);
-    if (!selectedItem) {
-      toast.error('Pilih barang terlebih dahulu');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      // 1. Add to inventory_in
-      await addDoc(collection(db, 'inventory_in'), {
-        tanggal_masuk: new Date().toISOString().split('T')[0],
-        id_barang: selectedItem.id,
-        nama_barang: selectedItem.nama_barang,
-        kategori: selectedItem.kategori,
-        nama_supplier: inForm.nama_supplier,
-        kontak_supplier: inForm.kontak_supplier || null,
-        jumlah: inForm.jumlah,
-        expired_date: inForm.expired_date || null,
-        kondisi: inForm.kondisi,
-        catatan_kondisi: inForm.catatan_kondisi || null,
-        foto_bukti: inForm.foto_bukti || null,
-        petugas: auth.currentUser.email,
-        created_at: serverTimestamp()
-      });
-
-      // 2. Update inventory_items stock
-      if (inForm.kondisi === 'baik') {
-        await updateDoc(doc(db, 'inventory_items', selectedItem.id), {
-          stok_sekarang: selectedItem.stok_sekarang + inForm.jumlah,
-          updated_at: serverTimestamp()
-        });
-      }
-
-      toast.success('Barang masuk berhasil dicatat');
-      setInModalOpen(false);
-      setInForm({ id_barang: '', nama_supplier: '', kontak_supplier: '', jumlah: 0, expired_date: '', kondisi: 'baik', catatan_kondisi: '', foto_bukti: '' });
-    } catch (error) {
-      console.error(error);
-      toast.error('Gagal mencatat barang masuk');
-    } finally {
-      setIsSubmitting(false);
+      setIsUploading(true);
     }
   };
 
   const [outModalOpen, setOutModalOpen] = useState(false);
-  const [outForm, setOutForm] = useState({
-    id_barang: '',
-    jumlah: 0,
-    kebutuhan_menu: '',
-    pic_dapur: ''
-  });
-
-  const handleSaveOutbound = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!auth.currentUser) return;
-    
-    const selectedItem = items.find(i => i.id === outForm.id_barang);
-    if (!selectedItem) {
-      toast.error('Pilih barang terlebih dahulu');
-      return;
-    }
-
-    if (outForm.jumlah > selectedItem.stok_sekarang) {
-      toast.error(`Stok tidak mencukupi! Sisa stok: ${selectedItem.stok_sekarang}`);
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      // 1. Add to inventory_out
-      await addDoc(collection(db, 'inventory_out'), {
-        tanggal_keluar: new Date().toISOString().split('T')[0],
-        id_barang: selectedItem.id,
-        nama_barang: selectedItem.nama_barang,
-        jumlah: outForm.jumlah,
-        kebutuhan_menu: outForm.kebutuhan_menu,
-        pic_dapur: outForm.pic_dapur,
-        petugas_gudang: auth.currentUser.email,
-        created_at: serverTimestamp()
-      });
-
-      // 2. Update inventory_items stock
-      await updateDoc(doc(db, 'inventory_items', selectedItem.id), {
-        stok_sekarang: selectedItem.stok_sekarang - outForm.jumlah,
-        updated_at: serverTimestamp()
-      });
-
-      toast.success('Barang keluar berhasil dicatat');
-      setOutModalOpen(false);
-      setOutForm({ id_barang: '', jumlah: 0, kebutuhan_menu: '', pic_dapur: '' });
-    } catch (error) {
-      console.error(error);
-      toast.error('Gagal mencatat barang keluar');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const [outForm, setOutForm] = useState({ id_barang: '', jumlah: 0, kebutuhan_menu: '', pic_dapur: '' });
 
   const [opnameModalOpen, setOpnameModalOpen] = useState(false);
-  const [opnameForm, setOpnameForm] = useState({
-    id_barang: '',
-    tipe: 'Harian' as 'Harian' | 'Mingguan' | 'Bulanan',
-    stok_fisik: 0,
-    keterangan: ''
-  });
+  const [opnameForm, setOpnameForm] = useState({ id_barang: '', tipe: 'Harian' as any, stok_fisik: 0, keterangan: '' });
 
-  const [minyakModalOpen, setMinyakModalOpen] = useState(false);
-  const [editingMinyakId, setEditingMinyakId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [itemToDelete, setItemToDelete] = useState<{ id: string, type: 'master' | 'minyak' } | null>(null);
-  const [minyakForm, setMinyakForm] = useState({
-    tanggal: new Date().toISOString().split('T')[0],
-    jumlah_liter: '',
-    harga_per_liter: '',
-    pengeluaran: '',
-    pembeli: '',
-    keterangan: ''
-  });
-
-  const [minyakPengeluaranModalOpen, setMinyakPengeluaranModalOpen] = useState(false);
-  const [minyakPengeluaranForm, setMinyakPengeluaranForm] = useState({
-    tanggal: new Date().toISOString().split('T')[0],
-    pengeluaran: '',
-    keterangan: ''
-  });
-
-  const handleSaveMinyakPengeluaran = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!auth.currentUser) return;
-
-    const pengeluaran = parseFloat(minyakPengeluaranForm.pengeluaran);
-    if (isNaN(pengeluaran) || pengeluaran <= 0) {
-      toast.error('Harap isi nominal pengeluaran yang valid');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      if (editingMinyakId) {
-        await updateDoc(doc(db, 'penjualan_minyak', editingMinyakId), {
-          tanggal: minyakPengeluaranForm.tanggal,
-          pengeluaran: pengeluaran,
-          hasil_bersih: -pengeluaran,
-          keterangan: minyakPengeluaranForm.keterangan,
-          updated_at: serverTimestamp()
-        });
-        toast.success('Data pengeluaran berhasil diupdate');
-      } else {
-        await addDoc(collection(db, 'penjualan_minyak'), {
-          tanggal: minyakPengeluaranForm.tanggal,
-          jumlah_liter: 0,
-          harga_per_liter: 0,
-          pengeluaran: pengeluaran,
-          total_penjualan: 0,
-          hasil_bersih: -pengeluaran,
-          pembeli: 'BIAYA OPERASIONAL',
-          keterangan: minyakPengeluaranForm.keterangan,
-          petugas_uid: auth.currentUser.uid,
-          created_at: serverTimestamp(),
-          updated_at: serverTimestamp()
-        });
-        toast.success('Data pengeluaran berhasil disimpan');
-      }
-      setMinyakPengeluaranModalOpen(false);
-      setEditingMinyakId(null);
-      setMinyakPengeluaranForm({ tanggal: new Date().toISOString().split('T')[0], pengeluaran: '', keterangan: '' });
-    } catch (error) {
-      console.error(error);
-      toast.error('Gagal menyimpan data pengeluaran');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSaveMinyak = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!auth.currentUser) return;
-
-    const liter = parseFloat(minyakForm.jumlah_liter);
-    const harga = parseFloat(minyakForm.harga_per_liter);
-    const pengeluaran = parseFloat(minyakForm.pengeluaran) || 0;
-
-    if (isNaN(liter) || isNaN(harga)) {
-      toast.error('Harap isi angka yang valid untuk jumlah liter dan harga');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const total = liter * harga;
-      if (editingMinyakId) {
-        await updateDoc(doc(db, 'penjualan_minyak', editingMinyakId), {
-          tanggal: minyakForm.tanggal,
-          jumlah_liter: liter,
-          harga_per_liter: harga,
-          pengeluaran: pengeluaran,
-          total_penjualan: total,
-          hasil_bersih: total - pengeluaran,
-          pembeli: minyakForm.pembeli,
-          keterangan: minyakForm.keterangan,
-          updated_at: serverTimestamp()
-        });
-        toast.success('Data penjualan minyak berhasil diupdate');
-      } else {
-        await addDoc(collection(db, 'penjualan_minyak'), {
-          tanggal: minyakForm.tanggal,
-          jumlah_liter: liter,
-          harga_per_liter: harga,
-          pengeluaran: pengeluaran,
-          total_penjualan: total,
-          hasil_bersih: total - pengeluaran,
-          pembeli: minyakForm.pembeli,
-          keterangan: minyakForm.keterangan,
-          petugas_uid: auth.currentUser.uid,
-          created_at: serverTimestamp(),
-          updated_at: serverTimestamp()
-        });
-        toast.success('Data penjualan minyak berhasil disimpan');
-      }
-      setMinyakModalOpen(false);
-      setEditingMinyakId(null);
-      setMinyakForm({ tanggal: new Date().toISOString().split('T')[0], jumlah_liter: '', harga_per_liter: '', pengeluaran: '', pembeli: '', keterangan: '' });
-    } catch (error) {
-      console.error(error);
-      toast.error('Gagal menyimpan data penjualan minyak');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleEditMinyak = (item: PenjualanMinyak) => {
-    setEditingMinyakId(item.id);
-    if (item.pembeli === 'BIAYA OPERASIONAL') {
-      setMinyakPengeluaranForm({
-        tanggal: item.tanggal,
-        pengeluaran: String(item.pengeluaran || ''),
-        keterangan: item.keterangan || ''
-      });
-      setMinyakPengeluaranModalOpen(true);
-    } else {
-      setMinyakForm({
-        tanggal: item.tanggal,
-        jumlah_liter: String(item.jumlah_liter || ''),
-        harga_per_liter: String(item.harga_per_liter || ''),
-        pengeluaran: String(item.pengeluaran || ''),
-        pembeli: item.pembeli || '',
-        keterangan: item.keterangan || ''
-      });
-      setMinyakModalOpen(true);
-    }
-  };
-
-  const handleDeleteMinyak = (id: string) => {
-    setItemToDelete({ id, type: 'minyak' });
-    setDeleteConfirmOpen(true);
-  };
+  const [itemToDelete, setItemToDelete] = useState<{ id: string, type: 'master' } | null>(null);
 
   const confirmDelete = async () => {
     if (!itemToDelete) return;
@@ -504,9 +225,6 @@ export default function InventoryManagement() {
       if (itemToDelete.type === 'master') {
         await deleteDoc(doc(db, 'inventory_items', itemToDelete.id));
         toast.success('Barang berhasil dihapus');
-      } else if (itemToDelete.type === 'minyak') {
-        await deleteDoc(doc(db, 'penjualan_minyak', itemToDelete.id));
-        toast.success('Data berhasil dihapus');
       }
       setDeleteConfirmOpen(false);
       setItemToDelete(null);
@@ -516,43 +234,94 @@ export default function InventoryManagement() {
     }
   };
 
+  const handleSaveInbound = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!auth.currentUser) return;
+    setIsSubmitting(true);
+    try {
+      const item = items.find(i => i.id === inForm.id_barang);
+      if (!item) return;
+      await addDoc(collection(db, 'inventory_in'), {
+        ...inForm,
+        nama_barang: item.nama_barang,
+        kategori: item.kategori,
+        tanggal_masuk: new Date().toISOString().split('T')[0],
+        petugas: auth.currentUser.displayName || auth.currentUser.email || 'System',
+        created_at: serverTimestamp()
+      });
+      await updateDoc(doc(db, 'inventory_items', item.id), {
+        stok_sekarang: item.stok_sekarang + inForm.jumlah,
+        updated_at: serverTimestamp()
+      });
+      toast.success('Barang masuk berhasil dicatat');
+      setInModalOpen(false);
+    } catch (error) {
+      console.error(error);
+      toast.error('Gagal mencatat barang masuk');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSaveOutbound = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!auth.currentUser) return;
+    setIsSubmitting(true);
+    try {
+      const item = items.find(i => i.id === outForm.id_barang);
+      if (!item) return;
+      if (item.stok_sekarang < outForm.jumlah) {
+        toast.error('Gagal! Stok tidak mencukupi');
+        return;
+      }
+      await addDoc(collection(db, 'inventory_out'), {
+        ...outForm,
+        nama_barang: item.nama_barang,
+        tanggal_keluar: new Date().toISOString().split('T')[0],
+        petugas_gudang: auth.currentUser.displayName || auth.currentUser.email || 'System',
+        created_at: serverTimestamp()
+      });
+      await updateDoc(doc(db, 'inventory_items', item.id), {
+        stok_sekarang: item.stok_sekarang - outForm.jumlah,
+        updated_at: serverTimestamp()
+      });
+      toast.success('Pengeluaran barang berhasil dicatat');
+      setOutModalOpen(false);
+    } catch (error) {
+      console.error(error);
+      toast.error('Gagal mencatat pengeluaran barang');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSaveOpname = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!auth.currentUser) return;
-    
     const selectedItem = items.find(i => i.id === opnameForm.id_barang);
     if (!selectedItem) {
       toast.error('Pilih barang terlebih dahulu');
       return;
     }
-
     setIsSubmitting(true);
     try {
       const selisih = opnameForm.stok_fisik - selectedItem.stok_sekarang;
-      
       await addDoc(collection(db, 'inventory_opname'), {
-        tanggal: new Date().toISOString().split('T')[0],
-        tipe: opnameForm.tipe,
-        id_barang: selectedItem.id,
+        ...opnameForm,
         nama_barang: selectedItem.nama_barang,
         stok_sistem: selectedItem.stok_sekarang,
-        stok_fisik: opnameForm.stok_fisik,
         selisih: selisih,
-        keterangan: opnameForm.keterangan,
-        status: 'approved', // Auto approve for now, or can be 'pending' for supervisor
-        petugas: auth.currentUser.email,
+        tanggal: new Date().toISOString().split('T')[0],
+        status: 'approved',
+        petugas: auth.currentUser.displayName || auth.currentUser.email || 'System',
         created_at: serverTimestamp()
       });
-
-      // Update stock to match physical count
       await updateDoc(doc(db, 'inventory_items', selectedItem.id), {
         stok_sekarang: opnameForm.stok_fisik,
         updated_at: serverTimestamp()
       });
-
-      toast.success('Stok opname berhasil disimpan');
+      toast.success('Stok opname berhasil disimpan & Inventory diperbarui');
       setOpnameModalOpen(false);
-      setOpnameForm({ id_barang: '', tipe: 'Harian', stok_fisik: 0, keterangan: '' });
     } catch (error) {
       console.error(error);
       toast.error('Gagal menyimpan stok opname');
@@ -561,26 +330,32 @@ export default function InventoryManagement() {
     }
   };
 
-  const exportToExcel = (data: any[], filename: string, columns: { header: string, key: string }[]) => {
-    const worksheet = XLSX.utils.json_to_sheet(data.map(item => {
+  const exportToExcel = (data: any[], fileName: string, cols: {header: string, key: string}[]) => {
+    const wsData = data.map(item => {
       const row: any = {};
-      columns.forEach(col => row[col.header] = item[col.key]);
+      cols.forEach(col => {
+        row[col.header] = item[col.key] !== undefined ? item[col.key] : '';
+      });
       return row;
-    }));
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Data');
-    XLSX.writeFile(workbook, `${filename}.xlsx`);
+    });
+    const ws = XLSX.utils.json_to_sheet(wsData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+    XLSX.writeFile(wb, `${fileName}_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
-  const exportToPDF = (data: any[], title: string, columns: { header: string, key: string }[]) => {
+  const exportToPDF = (data: any[], title: string, cols: {header: string, key: string}[]) => {
     const doc = new jsPDF();
     doc.text(title, 14, 15);
-    (doc as any).autoTable({
-      head: [columns.map(c => c.header)],
-      body: data.map(item => columns.map(c => item[c.key])),
-      startY: 20
+    const tableData = data.map(item => cols.map(col => item[col.key] !== undefined ? item[col.key] : ''));
+    autoTable(doc, {
+      head: [cols.map(c => c.header)],
+      body: tableData,
+      startY: 20,
+      theme: 'grid',
+      headStyles: { fillColor: [59, 130, 246] }
     });
-    doc.save(`${title}.pdf`);
+    doc.save(`${title}_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
   const printData = (title: string, columns: { header: string, key: string }[], data: any[]) => {
@@ -596,6 +371,112 @@ export default function InventoryManagement() {
     printWindow.print();
   };
 
+  const generateMonthlyPerformanceReport = async () => {
+    setIsGeneratingReport(true);
+    try {
+      const now = new Date();
+      const currentMonth = now.toISOString().slice(0, 7); // YYYY-MM
+      
+      const monthlyIn = inbound.filter(i => i.tanggal_masuk.startsWith(currentMonth));
+      const monthlyOut = outbound.filter(i => i.tanggal_keluar.startsWith(currentMonth));
+      const monthlyOpname = opname.filter(i => i.tanggal.startsWith(currentMonth));
+
+      const doc = new jsPDF();
+      
+      // Header
+      doc.setFontSize(20);
+      doc.setTextColor(59, 130, 246);
+      doc.text('LAPORAN PERFORMA INVENTORY', 14, 20);
+      
+      doc.setFontSize(12);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Periode: ${new Date().toLocaleString('id-ID', { month: 'long', year: 'numeric' })}`, 14, 28);
+      
+      // 1. Stock Summary Section
+      doc.setFontSize(14);
+      doc.setTextColor(30, 41, 59);
+      doc.text('1. Ringkasan Pergerakan Barang', 14, 40);
+      
+      const summaryData = items.map(item => {
+        const itemIn = monthlyIn.filter(i => i.id_barang === item.id).reduce((sum, curr) => sum + curr.jumlah, 0);
+        const itemOut = monthlyOut.filter(o => o.id_barang === item.id).reduce((sum, curr) => sum + curr.jumlah, 0);
+        const itemAdj = monthlyOpname.filter(op => op.id_barang === item.id).reduce((sum, curr) => sum + curr.selisih, 0);
+        
+        return [
+          item.nama_barang,
+          item.kategori,
+          `${itemIn} ${item.satuan}`,
+          `${itemOut} ${item.satuan}`,
+          `${itemAdj > 0 ? '+' : ''}${itemAdj} ${item.satuan}`,
+          `${item.stok_sekarang} ${item.satuan}`
+        ];
+      });
+
+      autoTable(doc, {
+        head: [['Nama Barang', 'Kategori', 'Total Masuk', 'Total Keluar', 'Penyesuaian', 'Stok Akhir']],
+        body: summaryData,
+        startY: 45,
+        theme: 'grid',
+        headStyles: { fillColor: [59, 130, 246] }
+      });
+
+      // 2. High Usage/Distribution Items
+      const nextY = (doc as any).lastAutoTable.finalY + 15;
+      doc.text('2. Distribusi Dapur Terbesar', 14, nextY);
+      
+      const topOutbound = [...items].map(item => ({
+        nama: item.nama_barang,
+        total: monthlyOut.filter(o => o.id_barang === item.id).reduce((sum, curr) => sum + curr.jumlah, 0),
+        satuan: item.satuan
+      })).sort((a, b) => b.total - a.total).filter(i => i.total > 0).slice(0, 5);
+
+      autoTable(doc, {
+        head: [['Nama Barang', 'Total Distribusi']],
+        body: topOutbound.map(i => [i.nama, `${i.total} ${i.satuan}`]),
+        startY: nextY + 5,
+        theme: 'striped',
+        headStyles: { fillColor: [34, 197, 94] }
+      });
+
+      // 3. Inventory Accuracy (Opname Results)
+      const nextY2 = (doc as any).lastAutoTable.finalY + 15;
+      doc.text('3. Akurasi & Selisih Stok (Opname)', 14, nextY2);
+      
+      const opnameSummary = monthlyOpname.slice(0, 10).map(op => [
+        op.tanggal,
+        op.nama_barang,
+        op.stok_sistem,
+        op.stok_fisik,
+        op.selisih
+      ]);
+
+      autoTable(doc, {
+        head: [['Tanggal', 'Nama Barang', 'Stok Sistem', 'Stok Fisik', 'Selisih']],
+        body: opnameSummary,
+        startY: nextY2 + 5,
+        theme: 'grid',
+        headStyles: { fillColor: [147, 51, 234] }
+      });
+
+      doc.save(`Laporan_Inventory_${currentMonth}.pdf`);
+      toast.success('Laporan performa berhasil di-generate');
+    } catch (error) {
+      console.error(error);
+      toast.error('Gagal generate laporan');
+    } finally {
+      setIsGeneratingReport(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 min-h-[400px] bg-gray-50/50 rounded-xl border border-gray-100/50">
+        <Loader2 className="w-10 h-10 animate-spin text-blue-600 mb-4" />
+        <p className="text-gray-500 font-medium animate-pulse">Memuat data inventory...</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2 bg-white p-2 rounded-xl border border-gray-200 shadow-sm">
@@ -605,7 +486,6 @@ export default function InventoryManagement() {
           { id: 'masuk', label: 'Barang Masuk', icon: ArrowDown },
           { id: 'keluar', label: 'Distribusi Dapur', icon: ArrowUp },
           { id: 'opname', label: 'Stok Opname', icon: ClipboardCheck },
-          { id: 'laporan', label: 'Laporan Minyak', icon: FileDown },
         ].map(tab => (
           <button
             key={tab.id}
@@ -625,8 +505,17 @@ export default function InventoryManagement() {
       <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            <h2 className="text-xl font-bold text-gray-800">Monitoring Stok Real-time</h2>
-            
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-bold text-gray-800">Monitoring Stok Real-time</h2>
+              <button 
+                onClick={generateMonthlyPerformanceReport}
+                disabled={isGeneratingReport}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold shadow-sm transition-all active:scale-95"
+              >
+                {isGeneratingReport ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+                Export Performa Bulanan
+              </button>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
                 <div className="flex items-center gap-3 mb-2">
@@ -637,7 +526,6 @@ export default function InventoryManagement() {
                 </div>
                 <div className="text-3xl font-black text-blue-900">{items.length}</div>
               </div>
-              
               <div className="bg-red-50 p-4 rounded-xl border border-red-100">
                 <div className="flex items-center gap-3 mb-2">
                   <div className="p-2 bg-red-600 rounded-lg text-white">
@@ -649,7 +537,6 @@ export default function InventoryManagement() {
                   {items.filter(i => i.stok_sekarang <= i.min_stok).length}
                 </div>
               </div>
-
               <div className="bg-green-50 p-4 rounded-xl border border-green-100">
                 <div className="flex items-center gap-3 mb-2">
                   <div className="p-2 bg-green-600 rounded-lg text-white">
@@ -670,43 +557,40 @@ export default function InventoryManagement() {
                 </h3>
                 <div className="space-y-3">
                   {items.filter(i => i.stok_sekarang <= i.min_stok).slice(0, 5).map(item => (
-                    <div key={item.id} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
-                      <span className="font-medium">{item.nama_barang}</span>
-                      <span className="text-red-600 font-bold">{item.stok_sekarang} {item.satuan}</span>
+                    <div key={item.id} className="flex justify-between items-center p-3 bg-red-50 rounded-lg">
+                      <span className="text-sm font-medium">{item.nama_barang}</span>
+                      <span className="text-sm font-black text-red-700">{item.stok_sekarang} {item.satuan}</span>
                     </div>
                   ))}
                   {items.filter(i => i.stok_sekarang <= i.min_stok).length === 0 && (
-                    <div className="text-center py-4 text-gray-500 text-sm">Semua stok aman</div>
+                    <p className="text-sm text-gray-500 italic text-center p-4">Stok dalam kondisi aman</p>
                   )}
                 </div>
               </div>
-
               <div className="bg-white p-4 rounded-xl border border-gray-200">
                 <h3 className="font-bold text-gray-700 mb-4 flex items-center gap-2">
-                  <ArrowUp className="w-4 h-4 text-orange-500" /> Pengeluaran Terakhir
+                  <ArrowDown className="w-4 h-4 text-blue-500" /> Barang Masuk Terbaru
                 </h3>
                 <div className="space-y-3">
-                  {outbound.slice(0, 5).map(item => (
-                    <div key={item.id} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
-                      <div>
-                        <div className="font-medium">{item.nama_barang}</div>
-                        <div className="text-[10px] text-gray-400">{formatDate(item.tanggal_keluar)}</div>
+                  {inbound.slice(0, 5).map(item => (
+                    <div key={item.id} className="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
+                      <div className="flex flex-col">
+                        <span className="text-sm font-medium">{item.nama_barang}</span>
+                        <span className="text-[10px] text-gray-400">{item.tanggal_masuk}</span>
                       </div>
-                      <span className="text-orange-600 font-bold">-{item.jumlah}</span>
+                      <span className="text-sm font-black text-blue-700">+{item.jumlah}</span>
                     </div>
                   ))}
-                  {outbound.length === 0 && (
-                    <div className="text-center py-4 text-gray-500 text-sm">Belum ada pengeluaran</div>
-                  )}
                 </div>
               </div>
             </div>
           </div>
         )}
+
         {activeTab === 'master' && (
           <div className="space-y-6">
             <div className="flex justify-between items-center">
-              <h2 className="text-xl font-bold text-gray-800">Master Barang</h2>
+              <h2 className="text-xl font-bold text-gray-800">Master Data Barang</h2>
               <button onClick={() => { setEditingItem(null); setItemForm({ nama_barang: '', deskripsi: '', kategori: 'Basah', satuan: 'kg', min_stok: 0 }); setIsModalOpen(true); }} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold">
                 <Plus className="w-4 h-4" /> Tambah Barang
               </button>
@@ -717,41 +601,38 @@ export default function InventoryManagement() {
                 <thead className="bg-gray-50 text-gray-600 font-medium border-b">
                   <tr>
                     <th className="p-3">Nama Barang</th>
-                    <th className="p-3">Deskripsi</th>
                     <th className="p-3">Kategori</th>
                     <th className="p-3">Satuan</th>
-                    <th className="p-3">Stok Saat Ini</th>
-                    <th className="p-3">Min Stok</th>
+                    <th className="p-3">Stok Min</th>
+                    <th className="p-3">Stok Sekarang</th>
                     <th className="p-3 text-center">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {items.map(item => (
-                    <tr key={item.id} className="hover:bg-gray-50">
+                    <tr key={item.id} className="hover:bg-gray-50 transition-colors">
                       <td className="p-3 font-medium">{item.nama_barang}</td>
-                      <td className="p-3 text-gray-500 max-w-[200px] truncate" title={item.deskripsi}>{item.deskripsi || '-'}</td>
                       <td className="p-3">
-                        <span className={`px-2 py-1 rounded-full text-xs font-bold ${item.kategori === 'Basah' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}`}>
-                          {item.kategori}
-                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.kategori === 'Basah' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}`}>{item.kategori}</span>
                       </td>
-                      <td className="p-3 font-bold">
-                        <span className={item.stok_sekarang <= item.min_stok ? 'text-red-600' : 'text-green-600'}>
+                      <td className="p-3 uppercase text-xs">{item.satuan}</td>
+                      <td className="p-3">{item.min_stok}</td>
+                      <td className="p-3">
+                        <span className={`font-bold ${item.stok_sekarang <= item.min_stok ? 'text-red-600' : 'text-green-600'}`}>
                           {item.stok_sekarang}
                         </span>
                       </td>
-                      <td className="p-3 text-gray-500">{item.min_stok}</td>
                       <td className="p-3 text-center">
-                        <div className="flex justify-center gap-2">
-                          <button onClick={() => { setEditingItem(item); setItemForm({ nama_barang: item.nama_barang, deskripsi: item.deskripsi || '', kategori: item.kategori, satuan: item.satuan, min_stok: item.min_stok }); setIsModalOpen(true); }} className="text-blue-500 hover:bg-blue-50 p-2 rounded-full"><Edit className="w-4 h-4" /></button>
-                          <button onClick={() => handleDeleteItem(item.id)} className="text-red-500 hover:bg-red-50 p-2 rounded-full"><Trash2 className="w-4 h-4" /></button>
+                        <div className="flex items-center justify-center gap-2">
+                          <button onClick={() => { setEditingItem(item); setItemForm({ nama_barang: item.nama_barang, deskripsi: item.deskripsi || '', kategori: item.kategori, satuan: item.satuan, min_stok: item.min_stok }); setIsModalOpen(true); }} className="p-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg"><Edit className="w-4 h-4" /></button>
+                          <button onClick={() => { setItemToDelete({ id: item.id, type: 'master' }); setDeleteConfirmOpen(true); }} className="p-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                         </div>
                       </td>
                     </tr>
                   ))}
                   {items.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-4 text-center text-gray-500">Belum ada data barang</td>
+                      <td colSpan={6} className="p-4 text-center text-gray-500">Belum ada data barang</td>
                     </tr>
                   )}
                 </tbody>
@@ -761,32 +642,28 @@ export default function InventoryManagement() {
             {isModalOpen && (
               <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
                 <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
-                  <h3 className="text-lg font-bold mb-4">{editingItem ? 'Edit Barang' : 'Tambah Barang'}</h3>
+                  <h3 className="text-lg font-bold mb-4">{editingItem ? 'Edit Barang' : 'Tambah Barang Baru'}</h3>
                   <form onSubmit={handleSaveItem} className="space-y-4">
                     <div>
                       <label className="block text-sm font-bold text-gray-700 mb-1">Nama Barang</label>
                       <input type="text" value={itemForm.nama_barang} onChange={e => setItemForm({...itemForm, nama_barang: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
                     </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Deskripsi</label>
-                      <textarea value={itemForm.deskripsi} onChange={e => setItemForm({...itemForm, deskripsi: e.target.value})} className="w-full px-4 py-2 border rounded-lg" rows={3} placeholder="Keterangan tambahan barang..." />
-                    </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-bold text-gray-700 mb-1">Kategori</label>
                         <select value={itemForm.kategori} onChange={e => setItemForm({...itemForm, kategori: e.target.value as any})} className="w-full px-4 py-2 border rounded-lg">
-                          <option value="Basah">Basah</option>
-                          <option value="Kering">Kering</option>
+                          <option value="Basah">Basah/Segar</option>
+                          <option value="Kering">Kering/Stok</option>
                         </select>
                       </div>
                       <div>
                         <label className="block text-sm font-bold text-gray-700 mb-1">Satuan</label>
-                        <input type="text" value={itemForm.satuan} onChange={e => setItemForm({...itemForm, satuan: e.target.value})} className="w-full px-4 py-2 border rounded-lg" placeholder="kg, liter, pcs" required />
+                        <input type="text" value={itemForm.satuan} onChange={e => setItemForm({...itemForm, satuan: e.target.value})} className="w-full px-4 py-2 border rounded-lg" placeholder="kg, liter, pack" required />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Minimum Stok (Alert)</label>
-                      <input type="number" min="0" step="0.1" value={itemForm.min_stok} onChange={e => setItemForm({...itemForm, min_stok: parseFloat(e.target.value) || 0})} className="w-full px-4 py-2 border rounded-lg" required />
+                      <label className="block text-sm font-bold text-gray-700 mb-1">Stok Minimum (Alert)</label>
+                      <input type="number" value={itemForm.min_stok} onChange={e => setItemForm({...itemForm, min_stok: parseInt(e.target.value) || 0})} className="w-full px-4 py-2 border rounded-lg" required />
                     </div>
                     <div className="flex justify-end gap-2 pt-4">
                       <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-gray-600">Batal</button>
@@ -800,14 +677,15 @@ export default function InventoryManagement() {
             )}
           </div>
         )}
+
         {activeTab === 'masuk' && (
           <div className="space-y-6">
             <div className="flex justify-between items-center">
-              <h2 className="text-xl font-bold text-gray-800">Barang Masuk (Supplier)</h2>
+              <h2 className="text-xl font-bold text-gray-800">History Barang Masuk</h2>
               <div className="flex gap-2">
-                <button onClick={() => exportToExcel(inbound, 'Barang_Masuk', [{header: 'Tanggal', key: 'tanggal_masuk'}, {header: 'Barang', key: 'nama_barang'}, {header: 'Supplier', key: 'nama_supplier'}, {header: 'Jumlah', key: 'jumlah'}])} className="bg-green-100 text-green-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><FileDown className="w-4 h-4" /> Excel</button>
-                <button onClick={() => exportToPDF(inbound, 'Barang_Masuk', [{header: 'Tanggal', key: 'tanggal_masuk'}, {header: 'Barang', key: 'nama_barang'}, {header: 'Supplier', key: 'nama_supplier'}, {header: 'Jumlah', key: 'jumlah'}])} className="bg-red-100 text-red-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><FileDown className="w-4 h-4" /> PDF</button>
-                <button onClick={() => printData('Barang_Masuk', [{header: 'Tanggal', key: 'tanggal_masuk'}, {header: 'Barang', key: 'nama_barang'}, {header: 'Supplier', key: 'nama_supplier'}, {header: 'Jumlah', key: 'jumlah'}], inbound)} className="bg-gray-100 text-gray-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><Printer className="w-4 h-4" /> Print</button>
+                <button onClick={() => exportToExcel(inbound, 'Barang_Masuk', [{header: 'Tanggal', key: 'tanggal_masuk'}, {header: 'Barang', key: 'nama_barang'}, {header: 'Jumlah', key: 'jumlah'}, {header: 'Supplier', key: 'nama_supplier'}, {header: 'Expired', key: 'expired_date'}])} className="bg-green-100 text-green-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><FileDown className="w-4 h-4" /> Excel</button>
+                <button onClick={() => exportToPDF(inbound, 'Barang_Masuk', [{header: 'Tanggal', key: 'tanggal_masuk'}, {header: 'Barang', key: 'nama_barang'}, {header: 'Jumlah', key: 'jumlah'}, {header: 'Supplier', key: 'nama_supplier'}, {header: 'Expired', key: 'expired_date'}])} className="bg-red-100 text-red-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><FileDown className="w-4 h-4" /> PDF</button>
+                <button onClick={() => printData('Barang_Masuk', [{header: 'Tanggal', key: 'tanggal_masuk'}, {header: 'Barang', key: 'nama_barang'}, {header: 'Jumlah', key: 'jumlah'}, {header: 'Supplier', key: 'nama_supplier'}, {header: 'Expired', key: 'expired_date'}], inbound)} className="bg-gray-100 text-gray-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><Printer className="w-4 h-4" /> Print</button>
                 <button onClick={() => { setInForm({ id_barang: '', nama_supplier: '', kontak_supplier: '', jumlah: 0, expired_date: '', kondisi: 'baik', catatan_kondisi: '', foto_bukti: '' }); setInModalOpen(true); }} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold">
                   <ArrowDown className="w-4 h-4" /> Input Barang Masuk
                 </button>
@@ -820,8 +698,9 @@ export default function InventoryManagement() {
                   <tr>
                     <th className="p-3">Tanggal</th>
                     <th className="p-3">Barang</th>
-                    <th className="p-3">Supplier</th>
                     <th className="p-3">Jumlah</th>
+                    <th className="p-3">Supplier</th>
+                    <th className="p-3">Expired</th>
                     <th className="p-3">Kondisi</th>
                   </tr>
                 </thead>
@@ -829,14 +708,15 @@ export default function InventoryManagement() {
                   {inbound.map(item => (
                     <tr key={item.id} className="hover:bg-gray-50">
                       <td className="p-3">{formatDate(item.tanggal_masuk)}</td>
-                      <td className="p-3 font-medium">
-                        {item.nama_barang}
-                        {item.expired_date && <div className="text-[10px] text-red-500">Exp: {formatDate(item.expired_date)}</div>}
-                      </td>
-                      <td className="p-3">{item.nama_supplier}</td>
+                      <td className="p-3 font-medium">{item.nama_barang}</td>
                       <td className="p-3 font-bold text-green-600">+{item.jumlah}</td>
+                      <td className="p-3 font-medium text-blue-600 underline">
+                        {item.nama_supplier}
+                        <div className="text-xs text-gray-400 no-underline font-normal">{item.kontak_supplier}</div>
+                      </td>
+                      <td className="p-3 text-orange-600 font-medium underline">{item.expired_date || '-'}</td>
                       <td className="p-3">
-                        <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${item.kondisi === 'baik' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.kondisi === 'baik' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                           {item.kondisi.toUpperCase()}
                         </span>
                       </td>
@@ -853,7 +733,7 @@ export default function InventoryManagement() {
 
             {inModalOpen && (
               <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
+                <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
                   <h3 className="text-lg font-bold mb-4">Input Barang Masuk</h3>
                   <form onSubmit={handleSaveInbound} className="space-y-4">
                     <div>
@@ -867,42 +747,36 @@ export default function InventoryManagement() {
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-1">Nama Supplier</label>
-                        <input type="text" value={inForm.nama_supplier} onChange={e => setInForm({...inForm, nama_supplier: e.target.value})} className="w-full px-4 py-2 border rounded-lg" placeholder="Contoh: PT. Sumber Makmur" required />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-1">Kontak Supplier (Opsional)</label>
-                        <input type="text" value={inForm.kontak_supplier} onChange={e => setInForm({...inForm, kontak_supplier: e.target.value})} className="w-full px-4 py-2 border rounded-lg" placeholder="No. HP / Email" />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 gap-4">
-                      <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-1">Jumlah Masuk</label>
+                        <label className="block text-sm font-bold text-gray-700 mb-1">Jumlah</label>
                         <input type="number" min="0.1" step="0.1" value={inForm.jumlah || ''} onChange={e => setInForm({...inForm, jumlah: parseFloat(e.target.value) || 0})} className="w-full px-4 py-2 border rounded-lg" required />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-bold text-gray-700 mb-1">Expired (Jika Ada)</label>
+                        <input type="date" value={inForm.expired_date} onChange={e => setInForm({...inForm, expired_date: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-1">Kondisi</label>
-                        <select value={inForm.kondisi} onChange={e => setInForm({...inForm, kondisi: e.target.value as any})} className="w-full px-4 py-2 border rounded-lg">
-                          <option value="baik">Baik (Masuk Stok)</option>
-                          <option value="rusak">Rusak (Tidak Masuk Stok)</option>
-                        </select>
+                        <label className="block text-sm font-bold text-gray-700 mb-1">Nama Supplier</label>
+                        <input type="text" value={inForm.nama_supplier} onChange={e => setInForm({...inForm, nama_supplier: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
                       </div>
                       <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-1">Catatan Kondisi (Opsional)</label>
-                        <input type="text" value={inForm.catatan_kondisi} onChange={e => setInForm({...inForm, catatan_kondisi: e.target.value})} className="w-full px-4 py-2 border rounded-lg" placeholder="Contoh: Kemasan sobek" />
+                        <label className="block text-sm font-bold text-gray-700 mb-1">Kontak Supplier</label>
+                        <input type="text" value={inForm.kontak_supplier} onChange={e => setInForm({...inForm, kontak_supplier: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Expired Date (Opsional)</label>
-                      <input type="date" value={inForm.expired_date} onChange={e => setInForm({...inForm, expired_date: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
+                      <label className="block text-sm font-bold text-gray-700 mb-1">Kondisi</label>
+                      <select value={inForm.kondisi} onChange={e => setInForm({...inForm, kondisi: e.target.value as any})} className="w-full px-4 py-2 border rounded-lg">
+                        <option value="baik">Baik / Utuh</option>
+                        <option value="rusak">Rusak / Tidak Sesuai</option>
+                      </select>
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Foto Bukti (Opsional)</label>
-                      <input type="file" accept="image/*" onChange={handleUploadFoto} className="w-full px-4 py-2 border rounded-lg" />
-                      {isUploading && <p className="text-xs text-blue-600 mt-1">Mengunggah foto...</p>}
-                      {inForm.foto_bukti && <img src={inForm.foto_bukti} alt="Bukti" className="mt-2 h-20 w-auto rounded" />}
+                      <label className="block text-sm font-bold text-gray-700 mb-1 text-center bg-blue-50 p-3 rounded-lg border border-dashed border-blue-300 cursor-pointer hover:bg-blue-100 transition-colors">
+                        <input type="file" onChange={handleUploadFoto} className="hidden" />
+                        {isUploading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : <span>{inForm.foto_bukti ? '✅ Foto Terupload' : '📸 Upload Bukti Foto'}</span>}
+                      </label>
                     </div>
                     <div className="flex justify-end gap-2 pt-4">
                       <button type="button" onClick={() => setInModalOpen(false)} className="px-4 py-2 text-gray-600">Batal</button>
@@ -916,6 +790,7 @@ export default function InventoryManagement() {
             )}
           </div>
         )}
+
         {activeTab === 'keluar' && (
           <div className="space-y-6">
             <div className="flex justify-between items-center">
@@ -1096,182 +971,21 @@ export default function InventoryManagement() {
             )}
           </div>
         )}
-        {activeTab === 'laporan' && (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <h2 className="text-xl font-bold text-gray-800">Laporan Penjualan Minyak Goreng Bekas</h2>
-              <div className="flex gap-2">
-                <button onClick={() => exportToExcel(minyakList, 'Laporan_Penjualan_Minyak', [{header: 'Tanggal', key: 'tanggal'}, {header: 'Liter', key: 'jumlah_liter'}, {header: 'Total Penjualan', key: 'total_penjualan'}, {header: 'Pengeluaran', key: 'pengeluaran'}, {header: 'Hasil Bersih', key: 'hasil_bersih'}])} className="bg-green-100 text-green-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><FileDown className="w-4 h-4" /> Excel</button>
-                <button onClick={() => exportToPDF(minyakList, 'Laporan_Penjualan_Minyak', [{header: 'Tanggal', key: 'tanggal'}, {header: 'Liter', key: 'jumlah_liter'}, {header: 'Total Penjualan', key: 'total_penjualan'}, {header: 'Pengeluaran', key: 'pengeluaran'}, {header: 'Hasil Bersih', key: 'hasil_bersih'}])} className="bg-red-100 text-red-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><FileDown className="w-4 h-4" /> PDF</button>
-                <button onClick={() => printData('Laporan_Penjualan_Minyak', [{header: 'Tanggal', key: 'tanggal'}, {header: 'Liter', key: 'jumlah_liter'}, {header: 'Total Penjualan', key: 'total_penjualan'}, {header: 'Pengeluaran', key: 'pengeluaran'}, {header: 'Hasil Bersih', key: 'hasil_bersih'}], minyakList)} className="bg-gray-100 text-gray-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm font-bold"><Printer className="w-4 h-4" /> Print</button>
-                <button onClick={() => { setEditingMinyakId(null); setMinyakPengeluaranForm({ tanggal: new Date().toISOString().split('T')[0], pengeluaran: '', keterangan: '' }); setMinyakPengeluaranModalOpen(true); }} className="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold">
-                  <ArrowUp className="w-4 h-4" /> Input Pengeluaran
-                </button>
-                <button onClick={() => { setEditingMinyakId(null); setMinyakForm({ tanggal: new Date().toISOString().split('T')[0], jumlah_liter: '', harga_per_liter: '', pengeluaran: '', pembeli: '', keterangan: '' }); setMinyakModalOpen(true); }} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-bold">
-                  <Plus className="w-4 h-4" /> Input Penjualan
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
-                <span className="text-sm font-bold text-blue-800 block mb-1">Total Penjualan</span>
-                <div className="text-2xl font-black text-blue-900">
-                  Rp {minyakList.reduce((sum, item) => sum + (item.total_penjualan || 0), 0).toLocaleString('id-ID')}
-                </div>
-              </div>
-              <div className="bg-red-50 p-4 rounded-xl border border-red-100">
-                <span className="text-sm font-bold text-red-800 block mb-1">Total Pengeluaran</span>
-                <div className="text-2xl font-black text-red-900">
-                  Rp {minyakList.reduce((sum, item) => sum + (item.pengeluaran || 0), 0).toLocaleString('id-ID')}
-                </div>
-              </div>
-              <div className="bg-green-50 p-4 rounded-xl border border-green-100">
-                <span className="text-sm font-bold text-green-800 block mb-1">Total Hasil Bersih</span>
-                <div className="text-2xl font-black text-green-900">
-                  Rp {minyakList.reduce((sum, item) => sum + (item.hasil_bersih || 0), 0).toLocaleString('id-ID')}
-                </div>
-              </div>
-            </div>
-            
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-gray-50 text-gray-600 font-medium border-b">
-                  <tr>
-                    <th className="p-3">Tanggal</th>
-                    <th className="p-3">Jumlah (L)</th>
-                    <th className="p-3">Total Penjualan</th>
-                    <th className="p-3">Pengeluaran</th>
-                    <th className="p-3">Hasil Bersih</th>
-                    <th className="p-3">Pembeli</th>
-                    <th className="p-3 text-center">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {minyakList.map(item => (
-                    <tr key={item.id} className="hover:bg-gray-50">
-                      <td className="p-3">{formatDate(item.tanggal)}</td>
-                      <td className="p-3 font-medium">{item.jumlah_liter > 0 ? `${item.jumlah_liter} L` : '-'}</td>
-                      <td className="p-3 text-blue-600 font-bold">{item.total_penjualan > 0 ? `Rp ${item.total_penjualan.toLocaleString('id-ID')}` : '-'}</td>
-                      <td className="p-3 text-red-600">{item.pengeluaran > 0 ? `Rp ${item.pengeluaran.toLocaleString('id-ID')}` : '-'}</td>
-                      <td className={`p-3 font-bold ${item.hasil_bersih < 0 ? 'text-red-600' : 'text-green-600'}`}>
-                        {item.hasil_bersih < 0 ? '-' : ''}Rp {Math.abs(item.hasil_bersih || 0).toLocaleString('id-ID')}
-                      </td>
-                      <td className="p-3 text-gray-500">
-                        {item.pembeli === 'BIAYA OPERASIONAL' ? (
-                          <span className="bg-orange-100 text-orange-800 px-2 py-1 rounded text-xs font-bold">BIAYA OPERASIONAL</span>
-                        ) : (
-                          item.pembeli
-                        )}
-                        {item.keterangan && <div className="text-xs italic mt-1">{item.keterangan}</div>}
-                      </td>
-                      <td className="p-3 text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <button onClick={() => handleEditMinyak(item)} className="p-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors" title="Edit">
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <button onClick={() => handleDeleteMinyak(item.id)} className="p-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors" title="Hapus">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {minyakList.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="p-4 text-center text-gray-500">Belum ada data penjualan minyak</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {minyakModalOpen && (
-              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
-                  <h3 className="text-lg font-bold mb-4">Input Penjualan Minyak</h3>
-                  <form onSubmit={handleSaveMinyak} className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Tanggal</label>
-                      <input type="date" value={minyakForm.tanggal} onChange={e => setMinyakForm({...minyakForm, tanggal: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-1">Jumlah (Liter)</label>
-                        <input type="number" min="0.1" step="0.1" value={minyakForm.jumlah_liter} onChange={e => setMinyakForm({...minyakForm, jumlah_liter: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-1">Harga per Liter</label>
-                        <input type="number" min="0" value={minyakForm.harga_per_liter} onChange={e => setMinyakForm({...minyakForm, harga_per_liter: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Pengeluaran (Opsional)</label>
-                      <input type="number" min="0" value={minyakForm.pengeluaran} onChange={e => setMinyakForm({...minyakForm, pengeluaran: e.target.value})} className="w-full px-4 py-2 border rounded-lg" placeholder="0" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Pembeli</label>
-                      <input type="text" value={minyakForm.pembeli} onChange={e => setMinyakForm({...minyakForm, pembeli: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Keterangan (Opsional)</label>
-                      <input type="text" value={minyakForm.keterangan} onChange={e => setMinyakForm({...minyakForm, keterangan: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
-                    </div>
-                    <div className="flex justify-end gap-2 pt-4">
-                      <button type="button" onClick={() => setMinyakModalOpen(false)} className="px-4 py-2 text-gray-600">Batal</button>
-                      <button type="submit" disabled={isSubmitting} className="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center gap-2">
-                        {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Simpan
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            )}
-
-            {minyakPengeluaranModalOpen && (
-              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
-                  <h3 className="text-lg font-bold mb-4">Input Pengeluaran Minyak</h3>
-                  <form onSubmit={handleSaveMinyakPengeluaran} className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Tanggal</label>
-                      <input type="date" value={minyakPengeluaranForm.tanggal} onChange={e => setMinyakPengeluaranForm({...minyakPengeluaranForm, tanggal: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Nominal Pengeluaran (Rp)</label>
-                      <input type="number" min="1" value={minyakPengeluaranForm.pengeluaran} onChange={e => setMinyakPengeluaranForm({...minyakPengeluaranForm, pengeluaran: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-bold text-gray-700 mb-1">Keterangan / Tujuan</label>
-                      <input type="text" value={minyakPengeluaranForm.keterangan} onChange={e => setMinyakPengeluaranForm({...minyakPengeluaranForm, keterangan: e.target.value})} className="w-full px-4 py-2 border rounded-lg" placeholder="Contoh: Beli jerigen, ongkos angkut" required />
-                    </div>
-                    <div className="flex justify-end gap-2 pt-4">
-                      <button type="button" onClick={() => setMinyakPengeluaranModalOpen(false)} className="px-4 py-2 text-gray-600">Batal</button>
-                      <button type="submit" disabled={isSubmitting} className="bg-orange-600 text-white px-4 py-2 rounded-lg flex items-center gap-2">
-                        {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Simpan
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            )}
-
-            {deleteConfirmOpen && (
-              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 text-center">
-                  <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-                  <h3 className="text-lg font-bold mb-2">Konfirmasi Hapus</h3>
-                  <p className="text-gray-600 mb-6">Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.</p>
-                  <div className="flex justify-center gap-3">
-                    <button onClick={() => { setDeleteConfirmOpen(false); setItemToDelete(null); }} className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-bold transition-colors">Batal</button>
-                    <button onClick={confirmDelete} className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-bold transition-colors">Ya, Hapus</button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
       </div>
+
+      {deleteConfirmOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 text-center">
+            <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+            <h3 className="text-lg font-bold mb-2">Konfirmasi Hapus</h3>
+            <p className="text-gray-600 mb-6">Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.</p>
+            <div className="flex justify-center gap-3">
+              <button onClick={() => { setDeleteConfirmOpen(false); setItemToDelete(null); }} className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-bold transition-colors">Batal</button>
+              <button onClick={confirmDelete} className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-bold transition-colors">Ya, Hapus</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

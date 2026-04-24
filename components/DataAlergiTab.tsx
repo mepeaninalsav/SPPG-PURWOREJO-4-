@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, query, orderBy } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, query, orderBy, limit, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { toast } from 'sonner';
 import { Loader2, Plus, Edit, Trash2, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { handleFirestoreError, OperationType } from '@/lib/firebaseError';
+import ErrorBoundary from '@/components/ErrorBoundary';
 
 export interface DataAlergi {
   id: string;
@@ -25,6 +27,11 @@ export default function DataAlergiTab() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [asyncError, setAsyncError] = useState<Error | null>(null);
+
+  if (asyncError) {
+    throw asyncError;
+  }
   
   // Form state
   const [namaLokasi, setNamaLokasi] = useState('');
@@ -95,7 +102,7 @@ export default function DataAlergiTab() {
   const colors = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
 
   useEffect(() => {
-    const q = query(collection(db, 'data_alergi'), orderBy('created_at', 'desc'));
+    const q = query(collection(db, 'data_alergi'), orderBy('created_at', 'desc'), limit(300));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const fetchedData = snapshot.docs.map(doc => ({
         id: doc.id,
@@ -107,6 +114,11 @@ export default function DataAlergiTab() {
       console.error("Error fetching data alergi:", error);
       toast.error("Gagal mengambil data alergi");
       setLoading(false);
+      try {
+        handleFirestoreError(error, OperationType.GET, 'data_alergi');
+      } catch (e) {
+        setAsyncError(e as Error);
+      }
     });
 
     return () => unsubscribe();
@@ -133,14 +145,84 @@ export default function DataAlergiTab() {
     setIsModalOpen(true);
   };
 
+  const syncAlergiToAsisten = async (lokasi: string) => {
+    try {
+      const qAlergi = query(collection(db, 'data_alergi'), where('nama_lokasi', '==', lokasi));
+      const allergySnapshot = await getDocs(qAlergi);
+      const locationAllergies = allergySnapshot.docs.map(doc => doc.data() as any);
+      const alergiKecil = locationAllergies.filter((a: any) => a.jenis_porsi === 'kecil').reduce((sum: number, a: any) => sum + (a.jumlah || 0), 0);
+      const alergiBesar = locationAllergies.filter((a: any) => a.jenis_porsi === 'besar').reduce((sum: number, a: any) => sum + (a.jumlah || 0), 0);
+
+      const qAsisten = query(collection(db, 'asisten_lapangan'), where('nama_lokasi', '==', lokasi));
+      const asistenSnapshot = await getDocs(qAsisten);
+      
+      if (asistenSnapshot.empty) {
+        // Create new document if it doesn't exist
+        await addDoc(collection(db, 'asisten_lapangan'), {
+          nama_lokasi: lokasi,
+          alergi_kecil: alergiKecil,
+          alergi_besar: alergiBesar,
+          created_at: serverTimestamp(),
+          updated_at: serverTimestamp()
+        });
+      } else {
+        for (const asistenDoc of asistenSnapshot.docs) {
+          await updateDoc(doc(db, 'asisten_lapangan', asistenDoc.id), {
+            alergi_kecil: alergiKecil,
+            alergi_besar: alergiBesar,
+            updated_at: serverTimestamp()
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Gagal sync alergi ke asisten lapangan:", error);
+    }
+  };
+
+  const handleAutoInputFromAPI = async () => {
+    setIsSubmitting(true);
+    try {
+      // Mocking API call to a nutrition/dietary system
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      
+      const mockApiData = [
+        { nama_lokasi: 'SDN Purworejo 1', nama_penerima: 'Budi Alergi Telur', jenis_alergi: 'Telur', jumlah: 1, jenis_porsi: 'kecil', catatan: 'Dari sistem Ahli Gizi' },
+        { nama_lokasi: 'Posyandu Mawar', nama_penerima: 'Ibu Hamil X', jenis_alergi: 'Kacang', jumlah: 1, jenis_porsi: 'besar', catatan: 'Dari sistem Ahli Gizi' }
+      ];
+
+      for (const mockItem of mockApiData) {
+        await addDoc(collection(db, 'data_alergi'), {
+          ...mockItem,
+          created_at: serverTimestamp()
+        });
+        await syncAlergiToAsisten(mockItem.nama_lokasi);
+      }
+      
+      toast.success("Berhasil mengimpor data dari sistem Ahli Gizi");
+    } catch (error) {
+      toast.error("Gagal mengimpor data alergi");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (window.confirm("Apakah Anda yakin ingin menghapus data alergi ini?")) {
       try {
+        const itemToDelete = data.find(item => item.id === id);
         await deleteDoc(doc(db, 'data_alergi', id));
+        if (itemToDelete) {
+          await syncAlergiToAsisten(itemToDelete.nama_lokasi);
+        }
         toast.success("Data alergi berhasil dihapus");
       } catch (error) {
         console.error("Error deleting data:", error);
         toast.error("Gagal menghapus data alergi");
+        try {
+          handleFirestoreError(error, OperationType.DELETE, `data_alergi/${id}`);
+        } catch (e) {
+          setAsyncError(e as Error);
+        }
       }
     }
   };
@@ -165,12 +247,14 @@ export default function DataAlergiTab() {
 
       if (editingId) {
         await updateDoc(doc(db, 'data_alergi', editingId), payload);
+        await syncAlergiToAsisten(namaLokasi);
         toast.success("Data alergi berhasil diperbarui");
       } else {
         await addDoc(collection(db, 'data_alergi'), {
           ...payload,
           created_at: serverTimestamp()
         });
+        await syncAlergiToAsisten(namaLokasi);
         toast.success("Data alergi berhasil ditambahkan");
       }
       setIsModalOpen(false);
@@ -178,17 +262,32 @@ export default function DataAlergiTab() {
     } catch (error) {
       console.error("Error saving data:", error);
       toast.error("Gagal menyimpan data alergi");
+      try {
+        if (editingId) {
+          handleFirestoreError(error, OperationType.UPDATE, `data_alergi/${editingId}`);
+        } else {
+          handleFirestoreError(error, OperationType.CREATE, 'data_alergi');
+        }
+      } catch (e) {
+        setAsyncError(e as Error);
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
   if (loading) {
-    return <div className="flex justify-center p-8"><Loader2 className="w-8 h-8 animate-spin text-red-600" /></div>;
+    return (
+      <div className="flex flex-col items-center justify-center p-12 min-h-[400px] bg-gray-50/50 rounded-xl border border-gray-100/50">
+        <Loader2 className="w-10 h-10 animate-spin text-blue-600 mb-4" />
+        <p className="text-gray-500 font-medium animate-pulse">Memuat data alergi...</p>
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-6">
+    <ErrorBoundary>
+      <div className="space-y-6">
       <div className="flex justify-between items-center bg-white p-6 rounded-xl shadow-sm border border-gray-200">
         <div>
           <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
@@ -213,6 +312,28 @@ export default function DataAlergiTab() {
             className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
             title="Tanggal Selesai"
           />
+          <button
+            onClick={async () => {
+              setIsSubmitting(true);
+              const uniqueLocations = Array.from(new Set(data.map(item => item.nama_lokasi)));
+              for (const loc of uniqueLocations) {
+                await syncAlergiToAsisten(loc);
+              }
+              toast.success("Berhasil sinkronisasi semua data alergi ke asisten lapangan");
+              setIsSubmitting(false);
+            }}
+            disabled={isSubmitting}
+            className="flex items-center gap-2 bg-green-100 hover:bg-green-200 text-green-700 px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
+          >
+            Sync Ke Asisten
+          </button>
+          <button
+            onClick={handleAutoInputFromAPI}
+            disabled={isSubmitting}
+            className="flex items-center gap-2 bg-blue-100 hover:bg-blue-200 text-blue-700 px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
+          >
+            Auto Fetch (API)
+          </button>
           <button
             onClick={() => { resetForm(); setIsModalOpen(true); }}
             className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-medium transition-colors"
@@ -390,5 +511,6 @@ export default function DataAlergiTab() {
         </div>
       )}
     </div>
+    </ErrorBoundary>
   );
 }

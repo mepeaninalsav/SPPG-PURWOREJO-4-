@@ -6,7 +6,7 @@
       "type": "object",
       "properties": {
         "email": { "type": "string", "description": "User's email address" },
-        "role": { "type": "string", "enum": ["admin", "dapur", "distribusi", "gudang", "pic_sekolah", "pic_3b", "asisten_lapangan", "ahli_gizi", "kepala_sppg", "mitra_sppg", "pic_divisi"], "description": "User's role in the system" },
+        "role": { "type": "string", "enum": ["admin", "dapur", "distribusi", "gudang", "pic_sekolah", "pic_kader", "asisten_lapangan", "ahli_gizi", "kepala_sppg", "mitra_sppg", "pic_divisi", "akuntansi"], "description": "User's role in the system" },
         "divisi": { "type": "string", "description": "Division assigned to the PIC" },
         "name": { "type": "string", "description": "User's full name" }
       },
@@ -213,7 +213,8 @@
         "nama_relawan": { "type": "string", "description": "Volunteer name" },
         "divisi": { "type": "string", "description": "Division" },
         "jenis_kelamin": { "type": "string", "enum": ["L", "P"], "description": "Gender" },
-        "status_sholat": { "type": "string", "enum": ["Sholat", "Tidak Sholat", "Berhalangan"], "description": "Prayer status" },
+        "status_sholat": { "type": "string", "enum": ["Sholat Berjamaah", "Sholat Sendiri", "Tidak Sholat", "Berhalangan"], "description": "Prayer status" },
+        "waktu_sholat": { "type": "string", "enum": ["Subuh", "Dhuhur", "Ashar", "Maghrib", "Isya"], "description": "Prayer name" },
         "waktu_input": { "type": "timestamp", "description": "Time of input" },
         "nama_pic_input": { "type": "string", "description": "PIC who input the data" },
         "keterangan": { "type": "string", "description": "Optional notes" },
@@ -228,7 +229,7 @@
         },
         "created_at": { "type": "timestamp", "description": "Creation time" }
       },
-      "required": ["id", "tanggal", "id_relawan", "nama_relawan", "divisi", "jenis_kelamin", "status_sholat", "waktu_input", "nama_pic_input", "created_at"]
+      "required": ["id", "tanggal", "id_relawan", "nama_relawan", "divisi", "jenis_kelamin", "status_sholat", "waktu_sholat", "waktu_input", "nama_pic_input", "created_at"]
     },
     "Sekolah": {
       "title": "Sekolah",
@@ -454,6 +455,10 @@
     "/penjualan_minyak/{id}": {
       "schema": { "$ref": "#/entities/PenjualanMinyak" },
       "description": "Stores used cooking oil sales records."
+    },
+    "/settings/{id}": {
+      "schema": "object",
+      "description": "Global application settings."
     }
   }
 }
